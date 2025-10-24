@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ice Breaker
 
-## Getting Started
+Ice Breaker is a Next.js 14 + Firebase + Google API application that automates academic outreach. Upload résumés, parse them with OpenAI, craft targeted outreach emails, and send or stage Gmail drafts once compliance teams approve.
 
-First, run the development server:
+## Features
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Google Sign-In via Firebase Authentication with session cookies for server routes
+- Firestore-backed data for users, outreach runs, drafts, and approval workflows
+- Firebase Storage résumé uploads with OpenAI-powered parsing and enrichment
+- Gmail API integration with enforced human approval before send and per-user rate limits
+- shadcn/ui + Tailwind CSS interface for dashboards, templates, and candidate management
+- Type-safe services, API routes, and React Query hooks ready for Vercel deployment
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Project Structure
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `src/app/(public)/intro` – marketing/intro screen leading to sign-in
+- `src/app/(auth)/sign-in` – Firebase Google authentication flow
+- `src/app/(protected)` – authenticated dashboard, runs, drafts, new run, and settings pages
+- `src/components` – UI, dashboard, resume, drafts, settings, and core layout components
+- `src/lib` – Firebase, Google OAuth, OpenAI, rate limiting, and utilities
+- `src/services` – domain logic for runs, drafts, emails, resumes
+- `src/app/api` – Firebase-secured API routes for users, runs, drafts, templates
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment Setup
 
-## Learn More
+1. Copy `.env.local.example` to `.env.local` and populate Firebase, Google, and OpenAI credentials.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+4. Visit `http://localhost:3000/intro` to start the flow.
 
-To learn more about Next.js, take a look at the following resources:
+## Firebase Local Development
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+To use emulators, set `NEXT_PUBLIC_FIREBASE_EMULATOR_HOST=localhost` and JSON ports (e.g. `{ "auth": 9099, "firestore": 8080, "storage": 9199 }`) in `.env.local`. The client automatically connects when these values are set.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Configure Firebase web app credentials and service account secrets in Vercel Environment Variables.
+- Set Google OAuth redirect to `https://your-domain.com/api/auth/callback/google` and Gmail sender approvals.
+- Trigger `npm run build` for production; the project is optimized for Next.js App Router hosting on Vercel.

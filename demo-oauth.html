@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ice Breaker - Google OAuth Demo</title>
+    <!-- Note: CDN Tailwind is for demo only. For production, install Tailwind CSS properly. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-50">
+    <!-- Navigation -->
+    <nav class="bg-white shadow-sm border-b">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex justify-between items-center">
+                <h1 class="text-2xl font-bold text-gray-900">Ice Breaker</h1>
+                <div id="auth-status" class="flex items-center space-x-4">
+                    <span id="user-info" class="hidden text-gray-600"></span>
+                    <button id="signin-button" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        Sign In with Google
+                    </button>
+                    <button id="signout-button" class="hidden px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">
+                        Sign Out
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="gradient-bg text-white py-20">
+        <div class="container mx-auto px-4 text-center">
+            <h1 class="text-6xl font-bold mb-6">Ice Breaker</h1>
+            <p class="text-xl mb-8 max-w-2xl mx-auto">
+                Academic Outreach Automation with Direct Gmail Integration
+            </p>
+            <div id="auth-message" class="mb-8">
+                <p class="text-lg">Sign in with your Google account to start sending emails directly from your Gmail!</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="py-16">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">Direct Gmail Integration Features</h2>
+            <div class="grid md:grid-cols-3 gap-8 max-w-4xl mx-auto">
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-2">Google OAuth</h3>
+                    <p class="text-gray-600">
+                        Secure authentication using your Google account with Gmail API permissions.
+                    </p>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-2">Direct Email Sending</h3>
+                    <p class="text-gray-600">
+                        Send emails directly from your Gmail account without any intermediate services.
+                    </p>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-2">Bulk Email Campaigns</h3>
+                    <p class="text-gray-600">
+                        Send personalized emails to multiple recipients with rate limiting and tracking.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Demo Section -->
+    <section class="py-16 bg-white">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">Try It Out</h2>
+            <div class="max-w-2xl mx-auto">
+                <div id="demo-area" class="bg-gray-50 p-8 rounded-lg">
+                    <div id="pre-auth" class="text-center">
+                        <h3 class="text-xl font-semibold mb-4">Sign in to start sending emails</h3>
+                        <p class="text-gray-600 mb-6">
+                            Once you sign in with your Google account, you'll be able to:
+                        </p>
+                        <ul class="text-left space-y-2 text-gray-600 mb-6">
+                            <li>• Send emails directly from your Gmail account</li>
+                            <li>• Create personalized email templates</li>
+                            <li>• Send bulk emails with rate limiting</li>
+                            <li>• Track email delivery status</li>
+                        </ul>
+                    </div>
+                    
+                    <div id="post-auth" class="hidden">
+                        <h3 class="text-xl font-semibold mb-4">Email Sending Demo</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Test Email Address</label>
+                                <input type="email" id="test-email" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter test email address">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Subject</label>
+                                <input type="text" id="email-subject" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Email subject">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Message</label>
+                                <textarea id="email-body" rows="4" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Email message"></textarea>
+                            </div>
+                            <button id="send-test-email" class="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                                Send Test Email
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Status Section -->
+    <section class="py-16">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">Connection Status</h2>
+            <div class="max-w-2xl mx-auto">
+                <div id="status-card" class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="flex items-center space-x-3">
+                        <div id="status-indicator" class="w-4 h-4 bg-red-500 rounded-full"></div>
+                        <span id="status-text" class="font-medium">Not connected to Gmail</span>
+                    </div>
+                    <p id="status-description" class="text-gray-600 mt-2">
+                        Sign in with your Google account to connect to Gmail API.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // Google API Configuration
+        const GOOGLE_CONFIG = {
+            CLIENT_ID: '795905770264-esjfq7bhad97kequ2r667ggildugiuf4.apps.googleusercontent.com',
+            API_KEY: '', // API key not required for OAuth flow
+            SCOPES: [
+                'https://www.googleapis.com/auth/gmail.send',
+                'https://www.googleapis.com/auth/gmail.compose',
+                'https://www.googleapis.com/auth/userinfo.email',
+                'https://www.googleapis.com/auth/userinfo.profile'
+            ]
+        };
+
+        let gapiInitialized = false;
+        let currentUser = null;
+
+        // Initialize Google API
+        function initializeGoogleAPI() {
+            console.log('🚀 [Demo] Initializing Google API...');
+            
+            // Check if gapi is available
+            if (typeof gapi === 'undefined') {
+                console.error('❌ [Demo] Google API not loaded. Please check your internet connection.');
+                return;
+            }
+            
+            gapi.load('client:auth2', async () => {
+                try {
+                    console.log('⚙️ [Demo] Configuring Google client...');
+                    await gapi.client.init({
+                        clientId: GOOGLE_CONFIG.CLIENT_ID,
+                        discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest'],
+                        scope: GOOGLE_CONFIG.SCOPES.join(' ')
+                    });
+                    
+                    gapiInitialized = true;
+                    console.log('✅ [Demo] Google API initialized successfully');
+                    console.log('📊 [Demo] Available scopes:', GOOGLE_CONFIG.SCOPES);
+                    
+                    // Check if user is already signed in
+                    const authInstance = gapi.auth2.getAuthInstance();
+                    const isSignedIn = authInstance.isSignedIn.get();
+                    if (isSignedIn) {
+                        const googleUser = authInstance.currentUser.get();
+                        const profile = googleUser.getBasicProfile();
+                        const user = {
+                            id: profile.getId(),
+                            name: profile.getName(),
+                            email: profile.getEmail(),
+                            imageUrl: profile.getImageUrl()
+                        };
+                        console.log('👤 [Demo] User already signed in:', user);
+                        updateAuthStatus(true, user);
+                    }
+                } catch (error) {
+                    console.error('❌ [Demo] Error initializing Google API:', error);
+                    gapiInitialized = false;
+                    
+                    // Show specific error message for OAuth configuration issues
+                    if (error.error === 'idpiframe_initialization_failed') {
+                        console.error('🔧 [Demo] OAuth client not configured for localhost. Please check OAuth setup instructions.');
+                        document.getElementById('status-description').innerHTML = 
+                            'OAuth client not configured for localhost. <br><a href="oauth-setup-instructions.md" target="_blank" class="text-blue-600 underline">Click here for setup instructions</a>';
+                        
+                        // Show demo mode button
+                        showDemoMode();
+                    }
+                }
+            });
+        }
+
+        // Update UI based on auth status
+        function updateAuthStatus(isSignedIn, user = null) {
+            const signinButton = document.getElementById('signin-button');
+            const signoutButton = document.getElementById('signout-button');
+            const userInfo = document.getElementById('user-info');
+            const authMessage = document.getElementById('auth-message');
+            const preAuth = document.getElementById('pre-auth');
+            const postAuth = document.getElementById('post-auth');
+            const statusIndicator = document.getElementById('status-indicator');
+            const statusText = document.getElementById('status-text');
+            const statusDescription = document.getElementById('status-description');
+
+            if (isSignedIn && user) {
+                signinButton.classList.add('hidden');
+                signoutButton.classList.remove('hidden');
+                userInfo.textContent = `Signed in as ${user.name} (${user.email})`;
+                userInfo.classList.remove('hidden');
+                authMessage.innerHTML = '<p class="text-lg">✅ Connected to Gmail! You can now send emails directly.</p>';
+                preAuth.classList.add('hidden');
+                postAuth.classList.remove('hidden');
+                statusIndicator.className = 'w-4 h-4 bg-green-500 rounded-full';
+                statusText.textContent = 'Connected to Gmail';
+                statusDescription.textContent = `Ready to send emails from ${user.email}`;
+                currentUser = user;
+            } else {
+                signinButton.classList.remove('hidden');
+                signoutButton.classList.add('hidden');
+                userInfo.classList.add('hidden');
+                authMessage.innerHTML = '<p class="text-lg">Sign in with your Google account to start sending emails directly from your Gmail!</p>';
+                preAuth.classList.remove('hidden');
+                postAuth.classList.add('hidden');
+                statusIndicator.className = 'w-4 h-4 bg-red-500 rounded-full';
+                statusText.textContent = 'Not connected to Gmail';
+                statusDescription.textContent = 'Sign in with your Google account to connect to Gmail API.';
+                currentUser = null;
+            }
+        }
+
+        // Sign in function
+        async function signIn() {
+            console.log('🚀 [Demo] Starting sign in process...');
+            
+            if (!gapiInitialized) {
+                console.error('❌ [Demo] Google API not initialized');
+                alert('Google API not initialized. Please wait a moment and try again, or refresh the page.');
+                return;
+            }
+
+            try {
+                console.log('🔧 [Demo] Getting auth instance...');
+                const authInstance = gapi.auth2.getAuthInstance();
+                
+                if (!authInstance) {
+                    console.error('❌ [Demo] Auth instance not available');
+                    alert('Authentication service not available. Please refresh the page.');
+                    return;
+                }
+                
+                console.log('📝 [Demo] Triggering Google sign in...');
+                const googleUser = await authInstance.signIn();
+                const profile = googleUser.getBasicProfile();
+                
+                console.log('👤 [Demo] User profile received:', {
+                    id: profile.getId(),
+                    name: profile.getName(),
+                    email: profile.getEmail()
+                });
+                
+                const user = {
+                    id: profile.getId(),
+                    name: profile.getName(),
+                    email: profile.getEmail(),
+                    imageUrl: profile.getImageUrl()
+                };
+
+                console.log('✅ [Demo] Sign in successful, updating UI...');
+                updateAuthStatus(true, user);
+            } catch (error) {
+                console.error('❌ [Demo] Sign in error:', error);
+                if (error.error === 'popup_closed_by_user') {
+                    alert('Sign in was cancelled. Please try again.');
+                } else if (error.error === 'access_denied') {
+                    alert('Access denied. Please grant the required permissions.');
+                } else {
+                    alert('Sign in failed. Please try again.');
+                }
+            }
+        }
+
+        // Sign out function
+        async function signOut() {
+            if (!gapiInitialized) {
+                alert('Google API not initialized. Please refresh the page.');
+                return;
+            }
+
+            try {
+                const authInstance = gapi.auth2.getAuthInstance();
+                if (authInstance) {
+                    await authInstance.signOut();
+                }
+                updateAuthStatus(false);
+                console.log('✅ [Demo] Sign out successful');
+            } catch (error) {
+                console.error('❌ [Demo] Sign out error:', error);
+                // Still update UI even if sign out fails
+                updateAuthStatus(false);
+            }
+        }
+
+        // Send test email function
+        async function sendTestEmail() {
+            console.log('📧 [Demo] Starting test email send...');
+            
+            const to = document.getElementById('test-email').value;
+            const subject = document.getElementById('email-subject').value;
+            const body = document.getElementById('email-body').value;
+
+            console.log('📝 [Demo] Email details:', { to, subject, bodyLength: body.length });
+
+            if (!to || !subject || !body) {
+                console.log('⚠️ [Demo] Missing email fields');
+                alert('Please fill in all fields.');
+                return;
+            }
+
+            if (!currentUser) {
+                console.log('⚠️ [Demo] User not signed in');
+                alert('Please sign in first.');
+                return;
+            }
+
+            try {
+                // Check if in demo mode
+                if (currentUser && currentUser.id === 'demo-user-123') {
+                    console.log('🎭 [Demo] Demo mode - simulating email send...');
+                    setTimeout(() => {
+                        console.log('✅ [Demo] Demo email sent successfully!');
+                        alert('Demo Mode: Email would be sent successfully!\n\nIn production, this would send a real email via Gmail API.');
+                    }, 1000);
+                    return;
+                }
+
+                console.log('📤 [Demo] Creating email message...');
+                const message = [
+                    `To: ${to}`,
+                    `Subject: ${subject}`,
+                    'Content-Type: text/html; charset=utf-8',
+                    '',
+                    body.replace(/\n/g, '<br>')
+                ].join('\n');
+
+                console.log('🔐 [Demo] Encoding message...');
+                const encodedMessage = btoa(message)
+                    .replace(/\+/g, '-')
+                    .replace(/\//g, '_')
+                    .replace(/=+$/, '');
+
+                console.log('🚀 [Demo] Sending email via Gmail API...');
+                const response = await gapi.client.gmail.users.messages.send({
+                    userId: 'me',
+                    resource: {
+                        raw: encodedMessage
+                    }
+                });
+
+                console.log('✅ [Demo] Email sent successfully!', response.result);
+                alert(`Email sent successfully! Message ID: ${response.result.id}`);
+            } catch (error) {
+                console.error('❌ [Demo] Error sending email:', error);
+                alert('Failed to send email. Please check your connection and try again.');
+            }
+        }
+
+        // Show demo mode when OAuth is not configured
+        function showDemoMode() {
+            const signinButton = document.getElementById('signin-button');
+            signinButton.innerHTML = 'Try Demo Mode (OAuth Not Configured)';
+            signinButton.onclick = () => {
+                // Simulate successful sign in for demo purposes
+                const demoUser = {
+                    id: 'demo-user-123',
+                    name: 'Demo User',
+                    email: 'demo@example.com',
+                    imageUrl: 'https://via.placeholder.com/40'
+                };
+                updateAuthStatus(true, demoUser);
+                alert('Demo Mode: This is a simulation. In production, you would be signed in with Google OAuth.');
+            };
+        }
+
+        // Retry initialization if needed
+        function retryInitialization() {
+            console.log('🔄 [Demo] Retrying Google API initialization...');
+            setTimeout(() => {
+                if (!gapiInitialized) {
+                    initializeGoogleAPI();
+                }
+            }, 2000);
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('📄 [Demo] DOM loaded, initializing...');
+            
+            // Initialize Google API
+            initializeGoogleAPI();
+            
+            // Set up retry mechanism
+            setTimeout(() => {
+                if (!gapiInitialized) {
+                    console.log('⚠️ [Demo] API not initialized after 3 seconds, retrying...');
+                    retryInitialization();
+                }
+            }, 3000);
+            
+            document.getElementById('signin-button').addEventListener('click', signIn);
+            document.getElementById('signout-button').addEventListener('click', signOut);
+            document.getElementById('send-test-email').addEventListener('click', sendTestEmail);
+
+            // Set default values
+            document.getElementById('email-subject').value = 'Test Email from Ice Breaker';
+            document.getElementById('email-body').value = 'This is a test email sent from the Ice Breaker application using Gmail API integration.\n\nBest regards,\nIce Breaker Team';
+        });
+    </script>
+</body>
+</html>

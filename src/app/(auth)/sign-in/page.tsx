@@ -1,0 +1,62 @@
+"use client";
+
+import { useState } from "react";
+
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { useRouter } from "next/navigation";
+
+import { Button } from "@/components/ui/button";
+import { getFirebaseAuth } from "@/lib/firebase-client";
+
+export default function SignInPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const auth = getFirebaseAuth();
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const credential = await signInWithPopup(auth, provider);
+
+      await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: await credential.user.getIdToken() })
+      });
+
+      router.replace("/dashboard");
+    } catch (err) {
+      console.error("Sign-in failed", err);
+      setError("We couldn’t sign you in. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-6">
+      <div className="mx-auto w-full max-w-md space-y-8 rounded-lg border bg-background p-8 shadow-sm">
+        <div className="space-y-2 text-center">
+          <h1 className="text-3xl font-semibold tracking-tight">Sign in to Ice Breaker</h1>
+          <p className="text-sm text-muted-foreground">
+            Authenticate with your institutional Google account to access academic outreach tools.
+          </p>
+        </div>
+
+        <Button className="w-full" size="lg" disabled={loading} onClick={handleGoogleSignIn}>
+          {loading ? "Signing in…" : "Continue with Google"}
+        </Button>
+
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+
+        <p className="text-center text-xs text-muted-foreground">
+          By signing in, you agree to maintain outreach compliance and obtain approvals before sending emails.
+        </p>
+      </div>
+    </div>
+  );
+}
