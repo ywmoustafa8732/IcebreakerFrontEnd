@@ -95,15 +95,18 @@ export async function POST(
     const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
     // Prepare email
-    const emailSubject = runData.subject || "Research Collaboration Inquiry";
-    let emailBody = runData.body || "";
+    const emailSubject = runData.subject || runData.runName || "Research Collaboration Inquiry";
+    let emailBody = runData.body || runData.emailTemplate || "";
     const senderEmail = runData.candidateEmail || userData?.email || "";
 
     // Remove "Subject:" line from body if it exists (Claude sometimes includes it)
-    emailBody = emailBody.replace(/^Subject:\s*.+?\n\n?/i, "").trim();
+    emailBody = emailBody.replace(/^Subject:\s*.+?[\r\n]+/i, "").trim();
+
+    console.log(`[runs/${runId}/send] Using subject from runData.subject: ${runData.subject}`);
+    console.log(`[runs/${runId}/send] Final email subject: ${emailSubject}`);
 
     // Create email in RFC 2822 format with proper MIME headers
-    const email = [
+    const emailLines = [
       `From: ${senderEmail}`,
       `To: ${runData.professorEmail}`,
       `Subject: ${emailSubject}`,
@@ -111,7 +114,9 @@ export async function POST(
       `MIME-Version: 1.0`,
       "",
       emailBody
-    ].join("\r\n");
+    ];
+    
+    const email = emailLines.join("\r\n");
 
     // Encode email to base64
     const encodedEmail = Buffer.from(email)

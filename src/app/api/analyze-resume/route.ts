@@ -189,6 +189,102 @@ ${searchResultsText}`;
   }
 }
 
+// Dedicated function to search for professor email
+async function searchForProfessorEmail(
+  professorName: string,
+  professorTitle: string,
+  anthropic: Anthropic
+): Promise<string | undefined> {
+  const googleApiKey = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
+  const searchEngineId = process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
+  
+  if (!googleApiKey || !searchEngineId) {
+    console.error("[analyze-resume] Google Custom Search API not configured");
+    return undefined;
+  }
+
+  try {
+    // Extract university from title
+    const universityMatch = professorTitle.match(/,\s*(.+?)(?:,|$)/);
+    const university = universityMatch ? universityMatch[1].trim() : "";
+    
+    // Build email search query
+    const searchQuery = `${professorName} ${university} email contact`;
+    console.log("[analyze-resume] 🔍 Searching for professor email:", searchQuery);
+    
+    // Call Google Custom Search API
+    const searchUrl = new URL("https://www.googleapis.com/customsearch/v1");
+    searchUrl.searchParams.set("key", googleApiKey);
+    searchUrl.searchParams.set("cx", searchEngineId);
+    searchUrl.searchParams.set("q", searchQuery);
+    searchUrl.searchParams.set("num", "10");
+    
+    const response = await fetch(searchUrl.toString());
+    
+    if (!response.ok) {
+      console.error("[analyze-resume] Email search API failed:", response.status);
+      return undefined;
+    }
+    
+    const searchResults = await response.json();
+    console.log("[analyze-resume] Email search returned", searchResults.items?.length || 0, "results");
+    
+    if (!searchResults.items || searchResults.items.length === 0) {
+      return undefined;
+    }
+    
+    // Use Claude to extract email from search results
+    const searchResultsText = searchResults.items
+      .map((item: any, idx: number) => `
+Result ${idx + 1}:
+Title: ${item.title}
+Link: ${item.link}
+Snippet: ${item.snippet}
+`)
+      .join("\n");
+    
+    const emailPrompt = `Extract the email address for ${professorName} from these search results.
+
+CRITICAL INSTRUCTIONS:
+1. Look for email addresses in format: name@university.edu or similar
+2. The email MUST belong to ${professorName}
+3. Verify it's a university/academic email address
+4. If you find a valid email, return ONLY the email address as plain text
+5. If no email is found, return exactly: "NOT_FOUND"
+
+Search Results:
+${searchResultsText}`;
+
+    const emailCompletion = await anthropic.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 200,
+      temperature: 0.1,
+      messages: [{ role: "user", content: emailPrompt }]
+    });
+
+    const emailText = emailCompletion.content?.find((block) => block.type === "text");
+    const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
+    
+    console.log("[analyze-resume] Claude email extraction response:", emailContent);
+    
+    // Check if email was found
+    if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
+      // Extract just the email address (in case Claude added extra text)
+      const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
+      if (emailMatch) {
+        console.log("[analyze-resume] ✅ Found professor email:", emailMatch[1]);
+        return emailMatch[1];
+      }
+    }
+    
+    console.log("[analyze-resume] ⚠️ No email found in search results");
+    return undefined;
+  } catch (error) {
+    console.error("[analyze-resume] Email search error:", error);
+    return undefined;
+  }
+}
+
 type AnalyzeResumeRequestBody = AnalyzeResumeBody & {
   userId?: string;
   institution?: string;
@@ -278,6 +374,19 @@ ${body.resumeText}`;
       body.institution,
       body.professorName
     );
+
+    // Step 2.5: If email not found, do a dedicated email search
+    if (!professorInfo.email) {
+      console.log("[analyze-resume] Step 2.5: Professor email not found, searching specifically for email...");
+      const foundEmail = await searchForProfessorEmail(
+        professorInfo.name,
+        professorInfo.title,
+        anthropic
+      );
+      if (foundEmail) {
+        professorInfo.email = foundEmail;
+      }
+    }
 
     // Step 3: Generate personalized email TO THE PROFESSOR
     console.log("[analyze-resume] Step 3: Generating personalized email to", professorInfo.name);
