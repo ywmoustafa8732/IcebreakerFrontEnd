@@ -217,24 +217,83 @@ curl -X POST http://localhost:3000/api/runs/{runId}/send \
   -d '{"userId": "your-user-id"}'
 ```
 
+## Connection Persistence
+
+Gmail connection is **automatically saved** in Firestore after the first OAuth flow:
+
+1. User clicks "Connect Gmail" and completes OAuth
+2. Tokens (access_token + refresh_token) stored in Firestore
+3. On subsequent visits, the app checks for existing tokens
+4. If tokens exist, shows "Gmail Connected" badge
+5. User doesn't need to reconnect unless tokens expire
+
+### Checking Connection Status
+
+```typescript
+GET /api/auth/gmail/status?userId={userId}
+```
+
+**Response:**
+```json
+{
+  "connected": true,
+  "connectedAt": "2025-10-26T12:34:56.789Z"
+}
+```
+
+## UI/UX Features
+
+### Connection Indicator
+- **Not Connected**: Shows "Connect Gmail" button
+- **Connected**: Shows green checkmark with "Gmail Connected"
+- **Connecting**: Shows "Connecting..." loading state
+
+### Warning Banner
+If Gmail is not connected and user has drafts, shows:
+- Yellow warning banner at top of page
+- "Connect Gmail Now" button in banner
+- Explains why Gmail connection is needed
+
+### Status Badges
+- **Draft**: "Awaiting review" (can approve)
+- **Approved**: "Ready to send" (can send)
+- **Sent**: "Delivered" (no actions)
+
+### Missing Email Badge
+- Red "No email" badge appears on runs missing professor email
+- Prevents sending emails without recipient
+
 ## Troubleshooting
 
 ### "Gmail not connected" error
-- User needs to click "Connect Gmail" button in drafts page
+- **First time**: Click "Connect Gmail" button in drafts page
+- **Already connected once**: Tokens should persist automatically
 - Complete OAuth flow to grant permissions
+- Check Firestore `users/{userId}/gmailTokens` exists
 
 ### "Gmail authentication expired" error
 - Refresh token may have been revoked
 - User needs to reconnect Gmail account
+- App will automatically prompt for reconnection
 
 ### "Professor email not found" error
 - Run must have a `professorEmail` field
 - Ensure professor search successfully extracted email
+- Red "No email" badge will appear on draft card
+- Cannot send until professor email is added
+
+### Buttons not working after connecting Gmail
+- ✅ **FIXED**: Status now persists in Firestore
+- Page checks connection status on load
+- Success message appears after OAuth redirect
+- Buttons should be enabled immediately
 
 ### Email not sending
 - Check Gmail API is enabled in Google Cloud Console
 - Verify credentials in `.env.local` are correct
 - Check Firestore has valid tokens for user
+- Ensure run status is "approved" (not "draft")
+- Verify professor email exists in run document
 - Look at server logs for detailed error messages
 
 ## Future Enhancements
