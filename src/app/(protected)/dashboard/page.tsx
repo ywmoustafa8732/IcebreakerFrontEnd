@@ -18,7 +18,8 @@ type Run = {
   professorResearch?: string;
   professorEmail?: string;
   status: "draft" | "approved" | "sent";
-  createdAt: { seconds: number };
+  createdAt?: { seconds: number };
+  timestamp?: string; // ISO string from API
 };
 
 export default function DashboardPage() {
@@ -31,7 +32,8 @@ export default function DashboardPage() {
       if (!user?.uid) return [];
       const response = await fetch(`/api/templates?userId=${user.uid}`);
       if (!response.ok) throw new Error("Failed to fetch runs");
-      return response.json();
+      const json = await response.json();
+      return json.templates || json; // Handle both { templates: [] } and direct array
     },
     enabled: !!user?.uid,
   });
@@ -39,13 +41,32 @@ export default function DashboardPage() {
   // Ensure runs is always an array
   const runs = Array.isArray(data) ? data : [];
 
+  // Debug logging
+  console.log("[Dashboard] Runs data:", runs.length, "runs loaded");
+  console.log("[Dashboard] Sample run:", runs[0]);
+
   // Calculate statistics
   const pendingApprovals = runs.filter(run => run.status === "draft" || run.status === "approved").length;
   const emailsSent = runs.filter(run => run.status === "sent").length;
+  
+  console.log("[Dashboard] Stats - Pending:", pendingApprovals, "Sent:", emailsSent);
 
   // Convert runs to candidates format for the table (show 5 most recent)
   const recentCandidates = runs
-    .sort((a, b) => b.createdAt.seconds - a.createdAt.seconds)
+    .sort((a, b) => {
+      // Handle different timestamp formats
+      const timeA = a.createdAt?.seconds 
+        ? a.createdAt.seconds * 1000 
+        : a.timestamp 
+        ? new Date(a.timestamp).getTime() 
+        : 0;
+      const timeB = b.createdAt?.seconds 
+        ? b.createdAt.seconds * 1000 
+        : b.timestamp 
+        ? new Date(b.timestamp).getTime() 
+        : 0;
+      return timeB - timeA; // Most recent first
+    })
     .slice(0, 5)
     .map(run => ({
       id: run.id,
