@@ -61,7 +61,7 @@ export function NavBar() {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className="container flex h-16 items-center justify-between">
-        <Link href="/new" className="text-lg font-semibold">
+        <Link href="/intro" className="text-lg font-semibold">
           Ice Breaker
         </Link>
         <DropdownMenu>
