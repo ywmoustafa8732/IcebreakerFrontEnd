@@ -53,6 +53,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   const [loadingCache, setLoadingCache] = useState(false);
   const [showUploadNew, setShowUploadNew] = useState(false);
   const [cacheChecked, setCacheChecked] = useState(false);
+  const [targetInstitution, setTargetInstitution] = useState<string>("");
   const { toast } = useToast();
   const { user, loading: authLoading } = useFirebaseUser();
 
@@ -123,7 +124,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           resumeText: cachedResume.resumeText,
-          userId: user?.uid 
+          userId: user?.uid,
+          institution: targetInstitution || undefined
         })
       });
 
@@ -275,7 +277,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ 
               resumeText: text,
-              userId: user.uid 
+              userId: user.uid,
+              institution: targetInstitution || undefined
             })
           });
 
@@ -376,6 +379,27 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
       {loadingCache && (
         <div className="rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
           Loading your previous resume...
+        </div>
+      )}
+
+      {/* Target Institution Input */}
+      {!resumeInfo && (cachedResume || showUploadNew || (!cachedResume && !loadingCache && cacheChecked)) && (
+        <div className="rounded-md border border-purple-200 bg-purple-50 p-4">
+          <label htmlFor="institution" className="block text-sm font-semibold text-purple-900 mb-2">
+            🎓 Target Institution (Optional)
+          </label>
+          <Input
+            id="institution"
+            type="text"
+            placeholder="e.g., Stanford University, MIT, UC Berkeley"
+            value={targetInstitution}
+            onChange={(e) => setTargetInstitution(e.target.value)}
+            className="bg-white"
+            disabled={uploading || extracting || analyzingWithClaude}
+          />
+          <p className="text-xs text-purple-700 mt-2">
+            Specify a university to find professors from that institution. Leave blank to search broadly.
+          </p>
         </div>
       )}
 

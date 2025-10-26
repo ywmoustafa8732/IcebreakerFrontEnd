@@ -17,7 +17,8 @@ type ResumeInfo = {
 async function searchForProfessors(
   researchInterests: string, 
   userId: string,
-  anthropic: Anthropic
+  anthropic: Anthropic,
+  institution?: string
 ): Promise<{ name: string; title: string; research: string; url: string }> {
   const googleApiKey = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
   const searchEngineId = process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
@@ -45,9 +46,14 @@ async function searchForProfessors(
     
     console.log("[analyze-resume] Previously used professors:", Array.from(usedProfessorNames));
     
-    // Build search query based on research interests
-    const searchQuery = `${researchInterests} professor university faculty computer science`;
-    console.log("[analyze-resume] Searching Google for professors:", searchQuery);
+    // Build search query based on research interests and optional institution
+    let searchQuery = `${researchInterests} professor university faculty computer science`;
+    if (institution) {
+      searchQuery = `${researchInterests} professor ${institution} faculty computer science`;
+      console.log("[analyze-resume] Searching Google for professors at", institution, ":", searchQuery);
+    } else {
+      console.log("[analyze-resume] Searching Google for professors:", searchQuery);
+    }
     
     // Call Google Custom Search API
     const searchUrl = new URL("https://www.googleapis.com/customsearch/v1");
@@ -83,16 +89,20 @@ Snippet: ${item.snippet}
     
     console.log("[analyze-resume] Using Claude to parse professor info from search results");
     
+    const institutionInstructions = institution 
+      ? `\nIMPORTANT: The professor MUST be from ${institution}. Only select professors affiliated with this institution.`
+      : "";
+    
     const parsePrompt = `You are analyzing Google search results for professors. Extract information about ONE REAL professor from these search results.
 
-Research interests to match: ${researchInterests}
+Research interests to match: ${researchInterests}${institutionInstructions}
 
 CRITICAL INSTRUCTIONS:
 1. Find a REAL professor's name from the search results
 2. Look for faculty pages, university profiles, LinkedIn, or research lab pages
 3. AVOID these professors (already contacted): ${Array.from(usedProfessorNames).join(", ")}
-4. Extract their ACTUAL name, university, and research area
-5. Return ONLY valid JSON - no additional text
+4. Extract their ACTUAL name, university, and research area${institution ? `\n5. ONLY select professors from ${institution}` : ""}
+6. Return ONLY valid JSON - no additional text
 
 Required JSON format:
 {
@@ -146,6 +156,7 @@ ${searchResultsText}`;
 
 type AnalyzeResumeRequestBody = AnalyzeResumeBody & {
   userId?: string;
+  institution?: string;
 };
 
 export async function POST(request: Request) {
@@ -224,7 +235,12 @@ ${body.resumeText}`;
       }, { status: 400 });
     }
     
-    const professorInfo = await searchForProfessors(userInfo.researchInterests, body.userId, anthropic);
+    const professorInfo = await searchForProfessors(
+      userInfo.researchInterests, 
+      body.userId, 
+      anthropic,
+      body.institution
+    );
 
     // Step 3: Generate personalized email TO THE PROFESSOR
     console.log("[analyze-resume] Step 3: Generating personalized email to", professorInfo.name);
