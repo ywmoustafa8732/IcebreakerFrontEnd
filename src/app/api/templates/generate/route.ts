@@ -9,7 +9,7 @@ type GenerateTemplateBody = {
 };
 
 const PROMPT_TEMPLATE =
-  "You are Ice Breaker AI. Read the following resume text and generate a short, polite outreach email to a professor for potential research collaboration. Resume text: {{resumeText}}.";
+  "You are IceBreaker AI. Read the following resume text and generate a short, polite outreach email to a professor for potential research collaboration. Resume text: {{resumeText}}.";
 
 async function extractTextFromPdf(buffer: Buffer): Promise<string> {
   // Dynamic import to handle pdf-parse in Next.js environment

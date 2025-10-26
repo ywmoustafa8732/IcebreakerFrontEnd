@@ -62,7 +62,7 @@ export function NavBar() {
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className="container flex h-16 items-center justify-between">
         <Link href="/intro" className="text-lg font-semibold">
-          Ice Breaker
+          IceBreaker
         </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

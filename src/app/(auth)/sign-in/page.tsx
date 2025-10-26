@@ -64,7 +64,7 @@ export default function SignInPage() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-6">
       <div className="mx-auto w-full max-w-md space-y-8 rounded-lg border bg-background p-8 shadow-sm">
         <div className="space-y-2 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight">Sign in to Ice Breaker</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Sign in to IceBreaker</h1>
           <p className="text-sm text-muted-foreground">
             Authenticate with your institutional Google account to access academic outreach tools.
           </p>

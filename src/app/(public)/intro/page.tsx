@@ -38,9 +38,8 @@ export default function IntroPage() {
     <div className="flex min-h-screen flex-col bg-gradient-to-br from-background via-background/60 to-muted/40">
       <header className="border-b">
         <div className="container flex h-16 items-center justify-between">
-          <div className="flex items-center gap-2 text-lg font-semibold">
-            <span className="rounded bg-primary px-2 py-1 text-primary-foreground">Ice</span>
-            <span>Breaker</span>
+          <div className="text-lg font-semibold">
+            IceBreaker
           </div>
           {user ? (
             <Button asChild variant="outline">
@@ -64,7 +63,7 @@ export default function IntroPage() {
               Connect with institutions faster with AI-generated insights and approvals built-in.
             </h1>
             <p className="text-balance text-muted-foreground">
-              Ice Breaker pairs Firebase, Google, and OpenAI APIs to help academic programs discover, qualify, and engage candidates responsibly.
+              IceBreaker pairs Firebase, Google, and OpenAI APIs to help academic programs discover, qualify, and engage candidates responsibly.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               {user ? (
@@ -100,7 +99,7 @@ export default function IntroPage() {
 
       <footer className="border-t py-8">
         <div className="container flex flex-col items-center gap-2 text-sm text-muted-foreground md:flex-row md:justify-between">
-          <p>&copy; {new Date().getFullYear()} Ice Breaker. Built for research and academic recruitment teams.</p>
+          <p>&copy; {new Date().getFullYear()} IceBreaker. Built for research and academic recruitment teams.</p>
           <div className="flex gap-4">
             <Link href="/sign-in" className="hover:text-foreground">Sign in</Link>
             <Link href="/settings" className="hover:text-foreground">Settings</Link>

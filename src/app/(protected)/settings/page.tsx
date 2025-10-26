@@ -9,7 +9,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Settings"
-          description="Manage your Ice Breaker profile, notification preferences, and compliance defaults."
+          description="Manage your IceBreaker profile, notification preferences, and compliance defaults."
         />
 
         <div className="grid gap-6 lg:grid-cols-2">

@@ -39,8 +39,8 @@ export async function extractResumeInsights(options: ExtractResumeOptions) {
         expertise: candidate.summary,
         institution: (candidate as any).education?.[0]?.institution
       },
-      program: { name: "Ice Breaker Outreach", focus: "Prospective academic collaboration" },
-      sender: { name: "Ice Breaker Team", role: "Outreach Coordinator" },
+      program: { name: "IceBreaker Outreach", focus: "Prospective academic collaboration" },
+      sender: { name: "IceBreaker Team", role: "Outreach Coordinator" },
       tone: "formal"
     });
   }

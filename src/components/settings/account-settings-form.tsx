@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 
 export function AccountSettingsForm() {
   const { toast } = useToast();
-  const [name, setName] = useState("Ice Breaker Admin");
+  const [name, setName] = useState("IceBreaker Admin");
   const [role, setRole] = useState("Program Director");
   const [saving, setSaving] = useState(false);
 

@@ -9,12 +9,12 @@ import { Providers } from "./providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Ice Breaker | Academic Outreach Automation",
+  title: "IceBreaker | Academic Outreach Automation",
   description:
     "Automate academic outreach with AI-assisted résumé parsing, Gmail approvals, and rate-limited email sending.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
   openGraph: {
-    title: "Ice Breaker",
+    title: "IceBreaker",
     description: "AI-assisted academic outreach with Firebase, Google, and OpenAI.",
     type: "website"
   }
