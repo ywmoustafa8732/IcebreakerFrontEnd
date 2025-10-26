@@ -1,67 +1,254 @@
 "use client";
 
-import { notFound } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 import { AppShell } from "@/components/core/app-shell";
 import { PageHeader } from "@/components/core/page-header";
-import { DraftCard } from "@/components/drafts/draft-card";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-
-const runs = new Map([
-  [
-    "run-1",
-    {
-      id: "run-1",
-      name: "AI Fellowship Outreach",
-      institution: "Stanford University",
-      summary: "Targeting AI PhD candidates for 2025 fellowships.",
-      drafts: [
-        {
-          id: "draft-1",
-          subject: "Invitation to collaborate on AI Safety",
-          recipient: "Dr. Taylor Owens",
-          status: "pending" as const,
-          updatedAt: "Oct 22, 2025"
-        }
-      ]
-    }
-  ]
-]);
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
 type RunDetailsPageProps = {
   params: { runId: string };
 };
 
+type RunData = {
+  id: string;
+  runName: string;
+  candidateName: string;
+  candidateEmail: string;
+  subject: string;
+  body: string;
+  summary: string;
+  professorName: string;
+  professorTitle: string;
+  professorResearch: string;
+  timestamp: string;
+  status: string;
+};
+
 export default function RunDetailsPage({ params }: RunDetailsPageProps) {
-  const run = runs.get(params.runId);
+  const router = useRouter();
+  const { toast } = useToast();
+  const { user } = useFirebaseUser();
+  const [run, setRun] = useState<RunData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  
+  // Editable fields
+  const [editedSubject, setEditedSubject] = useState("");
+  const [editedBody, setEditedBody] = useState("");
+
+  useEffect(() => {
+    const fetchRun = async () => {
+      if (!user) return;
+      
+      setLoading(true);
+      try {
+        const response = await fetch(`/api/runs/${params.runId}?userId=${user.uid}`);
+        if (response.ok) {
+          const data = await response.json();
+          setRun(data.run);
+          setEditedSubject(data.run.subject);
+          setEditedBody(data.run.body);
+        } else {
+          console.error("Failed to fetch run");
+          toast({
+            title: "Error",
+            description: "Failed to load run details",
+            variant: "destructive"
+          });
+        }
+      } catch (error) {
+        console.error("Error fetching run:", error);
+        toast({
+          title: "Error",
+          description: "An error occurred while loading the run",
+          variant: "destructive"
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRun();
+  }, [params.runId, user, toast]);
+
+  const handleSave = async () => {
+    if (!user || !run) return;
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/runs/${params.runId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.uid,
+          subject: editedSubject,
+          body: editedBody
+        })
+      });
+
+      if (response.ok) {
+        setRun({ ...run, subject: editedSubject, body: editedBody });
+        setEditing(false);
+        toast({
+          title: "Saved!",
+          description: "Your changes have been saved successfully."
+        });
+      } else {
+        throw new Error("Failed to save");
+      }
+    } catch (error) {
+      console.error("Error saving run:", error);
+      toast({
+        title: "Error",
+        description: "Failed to save changes. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancel = () => {
+    setEditedSubject(run?.subject || "");
+    setEditedBody(run?.body || "");
+    setEditing(false);
+  };
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="flex items-center justify-center min-h-screen">
+          <p className="text-muted-foreground">Loading run details...</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   if (!run) {
-    notFound();
+    return (
+      <AppShell>
+        <div className="flex flex-col items-center justify-center min-h-screen gap-4">
+          <p className="text-muted-foreground">Run not found</p>
+          <Button asChild variant="outline">
+            <Link href="/runs">Back to Runs</Link>
+          </Button>
+        </div>
+      </AppShell>
+    );
   }
 
   return (
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          title={run.name}
-          description={`${run.institution} · ${run.summary}`}
+          title={run.runName}
+          description={`Created ${new Date(run.timestamp).toLocaleDateString()}`}
+          actions={
+            <Button asChild variant="outline">
+              <Link href="/runs">← Back to Runs</Link>
+            </Button>
+          }
         />
 
+        {/* Professor Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Approval queue</CardTitle>
+            <CardTitle>Target Professor</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
-            {run.drafts.map((draft) => (
-              <DraftCard
-                key={draft.id}
-                id={draft.id}
-                subject={draft.subject}
-                recipient={draft.recipient}
-                status={draft.status}
-                updatedAt={draft.updatedAt}
-              />
-            ))}
+          <CardContent className="space-y-2">
+            <div>
+              <span className="font-semibold text-lg">{run.professorName}</span>
+            </div>
+            <div className="text-sm text-muted-foreground">
+              {run.professorTitle}
+            </div>
+            <div className="text-sm">
+              <span className="font-medium">Research Focus:</span> {run.professorResearch}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Candidate Information */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Candidate Information</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <div>
+              <span className="font-medium">Name:</span> {run.candidateName || "N/A"}
+            </div>
+            <div>
+              <span className="font-medium">Email:</span> {run.candidateEmail || "N/A"}
+            </div>
+            <div>
+              <span className="font-medium">Status:</span>{" "}
+              <span className="capitalize inline-flex items-center rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
+                {run.status}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Email Template */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle>Email Template</CardTitle>
+            {!editing ? (
+              <Button onClick={() => setEditing(true)} size="sm">
+                Edit Email
+              </Button>
+            ) : (
+              <div className="flex gap-2">
+                <Button onClick={handleSave} size="sm" disabled={saving}>
+                  {saving ? "Saving..." : "Save Changes"}
+                </Button>
+                <Button onClick={handleCancel} size="sm" variant="outline" disabled={saving}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Subject:</label>
+              {editing ? (
+                <Input
+                  value={editedSubject}
+                  onChange={(e) => setEditedSubject(e.target.value)}
+                  placeholder="Email subject"
+                />
+              ) : (
+                <p className="text-sm font-semibold border rounded-md p-3 bg-muted/30">
+                  {run.subject}
+                </p>
+              )}
+            </div>
+            
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Body:</label>
+              {editing ? (
+                <Textarea
+                  value={editedBody}
+                  onChange={(e) => setEditedBody(e.target.value)}
+                  placeholder="Email body"
+                  rows={20}
+                  className="font-mono text-sm"
+                />
+              ) : (
+                <div className="whitespace-pre-wrap border rounded-md p-4 bg-muted/30 text-sm max-h-96 overflow-y-auto">
+                  {run.body}
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>
