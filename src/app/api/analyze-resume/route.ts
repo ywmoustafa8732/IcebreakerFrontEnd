@@ -9,100 +9,323 @@ type ResumeInfo = {
   emailTemplate?: string;
   name?: string;
   email?: string;
+  professorName?: string;
+  professorTitle?: string;
+  professorResearch?: string;
 };
 
-export async function POST(request: Request) {
-  const body = (await request.json()) as AnalyzeResumeBody;
-
-  if (!body?.resumeText) {
-    return NextResponse.json({ error: "Missing resumeText" }, { status: 400 });
-  }
-
-  const apiKey = process.env.CLAUDE_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: "CLAUDE_API_KEY not configured" }, { status: 500 });
+async function searchForProfessors(
+  researchInterests: string, 
+  userId: string,
+  anthropic: Anthropic
+): Promise<{ name: string; title: string; research: string; url: string }> {
+  const googleApiKey = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
+  const searchEngineId = process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
+  
+  if (!googleApiKey || !searchEngineId) {
+    console.error("[analyze-resume] Google Custom Search API not configured");
+    throw new Error("Google Custom Search API not configured. Please set GOOGLE_CUSTOM_SEARCH_API_KEY and GOOGLE_CUSTOM_SEARCH_ENGINE_ID");
   }
 
   try {
+    // Get previously used professors for this user to avoid duplicates
+    const { adminDb } = await import("@/lib/firebase-admin");
+    const usedProfessorsSnapshot = await adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("runs")
+      .select("professorName")
+      .get();
+    
+    const usedProfessorNames = new Set(
+      usedProfessorsSnapshot.docs
+        .map(doc => doc.data().professorName)
+        .filter(Boolean)
+    );
+    
+    console.log("[analyze-resume] Previously used professors:", Array.from(usedProfessorNames));
+    
+    // Build search query based on research interests
+    const searchQuery = `${researchInterests} professor university faculty computer science`;
+    console.log("[analyze-resume] Searching Google for professors:", searchQuery);
+    
+    // Call Google Custom Search API
+    const searchUrl = new URL("https://www.googleapis.com/customsearch/v1");
+    searchUrl.searchParams.set("key", googleApiKey);
+    searchUrl.searchParams.set("cx", searchEngineId);
+    searchUrl.searchParams.set("q", searchQuery);
+    searchUrl.searchParams.set("num", "10"); // Get top 10 results
+    
+    const response = await fetch(searchUrl.toString());
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[analyze-resume] Google Custom Search API failed:", response.status, errorText);
+      throw new Error(`Google Custom Search API failed: ${response.status}`);
+    }
+    
+    const searchResults = await response.json();
+    console.log("[analyze-resume] Google Search returned", searchResults.items?.length || 0, "results");
+    
+    if (!searchResults.items || searchResults.items.length === 0) {
+      throw new Error("No search results found");
+    }
+    
+    // Use Claude to extract professor information from search results
+    const searchResultsText = searchResults.items
+      .map((item: any, idx: number) => `
+Result ${idx + 1}:
+Title: ${item.title}
+Link: ${item.link}
+Snippet: ${item.snippet}
+`)
+      .join("\n");
+    
+    console.log("[analyze-resume] Using Claude to parse professor info from search results");
+    
+    const parsePrompt = `You are analyzing Google search results for professors. Extract information about ONE REAL professor from these search results.
+
+Research interests to match: ${researchInterests}
+
+CRITICAL INSTRUCTIONS:
+1. Find a REAL professor's name from the search results
+2. Look for faculty pages, university profiles, LinkedIn, or research lab pages
+3. AVOID these professors (already contacted): ${Array.from(usedProfessorNames).join(", ")}
+4. Extract their ACTUAL name, university, and research area
+5. Return ONLY valid JSON - no additional text
+
+Required JSON format:
+{
+  "name": "Dr. FirstName LastName or Professor FirstName LastName",
+  "title": "Academic Title, University Name",
+  "research": "Brief research focus related to ${researchInterests}",
+  "url": "Faculty page URL"
+}
+
+Search Results:
+${searchResultsText}`;
+
+    const parseCompletion = await anthropic.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 500,
+      temperature: 0.5,
+      messages: [{ role: "user", content: parsePrompt }]
+    });
+
+    const parseText = parseCompletion.content?.find((block) => block.type === "text");
+    const parseTextContent = parseText && parseText.type === "text" ? parseText.text : "";
+    
+    console.log("[analyze-resume] Claude parse response:", parseTextContent);
+    
+    const parseJson = parseTextContent.match(/\{[\s\S]*\}/)?.[0];
+    if (!parseJson) {
+      throw new Error("Could not extract JSON from Claude response");
+    }
+    
+    const professorData = JSON.parse(parseJson) as { name: string; title: string; research: string; url: string };
+    
+    // Validate the data
+    if (!professorData.name || !professorData.title) {
+      throw new Error("Missing required professor information");
+    }
+    
+    // Check if this professor was already used
+    if (usedProfessorNames.has(professorData.name)) {
+      console.warn("[analyze-resume] Professor already used, trying again...");
+      // Note: In production, you might want to retry with different search terms
+      throw new Error("Professor already contacted");
+    }
+    
+    console.log("[analyze-resume] ✅ Found new professor:", professorData.name);
+    return professorData;
+  } catch (error) {
+    console.error("[analyze-resume] Search error:", error);
+    throw error;
+  }
+}
+
+type AnalyzeResumeRequestBody = AnalyzeResumeBody & {
+  userId?: string;
+};
+
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as AnalyzeResumeRequestBody;
+
+    if (!body?.resumeText) {
+      console.error("[analyze-resume] Missing resumeText in request body");
+      return NextResponse.json({ 
+        error: "Missing resume text", 
+        details: "Please provide resumeText in the request body" 
+      }, { status: 400 });
+    }
+
+    if (!body.resumeText.trim()) {
+      console.error("[analyze-resume] Empty resumeText provided");
+      return NextResponse.json({ 
+        error: "Empty resume text", 
+        details: "The resume text cannot be empty" 
+      }, { status: 400 });
+    }
+
+    const apiKey = process.env.CLAUDE_API_KEY;
+    if (!apiKey) {
+      console.error("[analyze-resume] CLAUDE_API_KEY not configured");
+      return NextResponse.json({ 
+        error: "API configuration error", 
+        details: "Claude API key is not configured. Please set CLAUDE_API_KEY in environment variables." 
+      }, { status: 500 });
+    }
+
     const anthropic = new Anthropic({ apiKey });
     
-    console.log("[analyze-resume] Extracting structured data with Claude");
+    console.log("[analyze-resume] Step 1: Extracting research interests with Claude");
 
-    const prompt = `You are a professional email writer. Based on the following resume, create a professional introduction email that is properly formatted with:
-
-1. A compelling subject line
-2. A professional greeting
-3. Well-structured body paragraphs (3-4 paragraphs) that cover:
-   - Brief introduction with name and current role/education
-   - Key skills and experiences
-   - Notable accomplishments
-   - Interest in connecting/collaborating
-4. Professional closing
-5. Signature with name
-
-The email should be warm, professional, written in first person, and ready to send.
+    // First, extract user info and research interests
+    const extractPrompt = `Analyze this resume and extract:
+1. The person's name
+2. Their email address
+3. Their main research interests and skills (summarize in 2-3 keywords)
 
 Return ONLY valid JSON with these fields:
-- emailTemplate (the complete formatted email including Subject:, greeting, body, closing, and signature)
-- name (full name of the person)
-- email (email address)
-
-Format the emailTemplate like this:
-Subject: [compelling subject line]
-
-Dear [Hiring Manager/Recipient],
-
-[First paragraph: introduction]
-
-[Second paragraph: skills and experience]
-
-[Third paragraph: accomplishments]
-
-[Fourth paragraph: closing and call to action]
-
-Best regards,
-[Name]
+- name
+- email  
+- researchInterests
 
 Resume text:
 ${body.resumeText}`;
 
-    const completion = await anthropic.messages.create({
+    const extractCompletion = await anthropic.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 500,
+      temperature: 0.3,
+      messages: [{ role: "user", content: extractPrompt }]
+    });
+
+    const extractText = extractCompletion.content?.find((block) => block.type === "text");
+    const extractTextContent = extractText && extractText.type === "text" ? extractText.text : "";
+    
+    const extractJson = extractTextContent.match(/\{[\s\S]*\}/)?.[0];
+    if (!extractJson) {
+      throw new Error("Failed to extract user info");
+    }
+    
+    const userInfo = JSON.parse(extractJson) as { name: string; email: string; researchInterests: string };
+    console.log("[analyze-resume] User info:", userInfo);
+
+    // Step 2: Search for professors using Google Custom Search
+    console.log("[analyze-resume] Step 2: Searching for relevant professors using Google Custom Search");
+    
+    if (!body.userId) {
+      console.error("[analyze-resume] Missing userId - cannot track used professors");
+      return NextResponse.json({ 
+        error: "Missing userId", 
+        details: "userId is required to avoid duplicate professor recommendations" 
+      }, { status: 400 });
+    }
+    
+    const professorInfo = await searchForProfessors(userInfo.researchInterests, body.userId, anthropic);
+
+    // Step 3: Generate personalized email TO THE PROFESSOR
+    console.log("[analyze-resume] Step 3: Generating personalized email to", professorInfo.name);
+    
+    const emailPrompt = `You are writing a professional outreach email for academic research collaboration.
+
+IMPORTANT: You are writing TO Professor ${professorInfo.name} (${professorInfo.title}) who researches ${professorInfo.research}.
+
+Based on this resume, create a HIGHLY PERSONALIZED email that:
+
+1. Has a compelling subject line that specifically mentions the professor's research area: "${professorInfo.research}"
+2. Addresses the professor by name: "Dear Professor ${professorInfo.name.replace('Dr. ', '')},"
+3. Contains 3-4 well-structured body paragraphs:
+   
+   Paragraph 1: Brief introduction with the student's name, current role/education, and express specific interest in the professor's work on ${professorInfo.research}
+   
+   Paragraph 2: Explain WHY you're specifically interested in their research on ${professorInfo.research}. Make a connection between your background and their work.
+   
+   Paragraph 3: Highlight relevant skills, experiences, and accomplishments from your resume that would be valuable for research in ${professorInfo.research}
+   
+   Paragraph 4: Express genuine interest in potential research collaboration, asking about opportunities to contribute to their lab or discuss their work
+
+4. Professional closing: "Best regards," or "Sincerely,"
+5. Signature with the student's full name
+
+The email MUST:
+- Be warm and professional
+- Be written in first person
+- Show GENUINE and SPECIFIC interest in Professor ${professorInfo.name}'s research on ${professorInfo.research}
+- Be ready to send (complete and polished)
+- Clearly reference the professor's name and research area multiple times
+
+Return ONLY valid JSON with these fields:
+- emailTemplate (complete formatted email including Subject:, greeting, body, closing, and signature)
+- name (student's full name from resume)
+- email (student's email from resume)
+- professorName ("${professorInfo.name}")
+- professorTitle ("${professorInfo.title}")
+- professorResearch ("${professorInfo.research}")
+
+Resume text:
+${body.resumeText}`;
+
+    const emailCompletion = await anthropic.messages.create({
       model: "claude-sonnet-4-20250514",
       max_tokens: 4000,
       temperature: 0.7,
-      messages: [
-        {
-          role: "user",
-          content: prompt
-        }
-      ]
+      messages: [{ role: "user", content: emailPrompt }]
     });
 
-    const textBlock = completion.content?.find((block) => block.type === "text");
-    const text = textBlock && textBlock.type === "text" ? textBlock.text : "";
+    const emailText = emailCompletion.content?.find((block) => block.type === "text");
+    const emailTextContent = emailText && emailText.type === "text" ? emailText.text : "";
 
-    if (!text) {
+    if (!emailTextContent) {
       throw new Error("Claude response was empty");
     }
 
-    // Extract JSON from response (Claude might wrap it in markdown)
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    const jsonMatch = emailTextContent.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      console.error("Could not extract JSON from Claude response:", text);
+      console.error("Could not extract JSON from Claude response:", emailTextContent);
       throw new Error("Failed to parse Claude response");
     }
 
     const parsed = JSON.parse(jsonMatch[0]) as ResumeInfo;
     
-    console.log("[analyze-resume] Extracted info:", parsed);
+    console.log("[analyze-resume] ✅ Generated personalized email to professor:", parsed.professorName);
+    console.log("[analyze-resume] Professor details:", {
+      name: parsed.professorName,
+      title: parsed.professorTitle,
+      research: parsed.professorResearch
+    });
 
     return NextResponse.json({ success: true, info: parsed });
   } catch (error) {
-    console.error("[analyze-resume] Failed to analyze resume", error);
+    console.error("[analyze-resume] Failed to analyze resume:", error);
+    
+    // Provide more specific error messages
+    let errorMessage = "Failed to analyze resume";
+    let errorDetails = "An unexpected error occurred while analyzing your resume.";
+    
+    if (error instanceof Error) {
+      errorDetails = error.message;
+      
+      // Check for specific error types
+      if (error.message.includes("API key")) {
+        errorMessage = "API configuration error";
+        errorDetails = "The Claude API key is invalid or not properly configured.";
+      } else if (error.message.includes("network") || error.message.includes("fetch")) {
+        errorMessage = "Network error";
+        errorDetails = "Could not connect to the AI service. Please check your internet connection.";
+      } else if (error.message.includes("JSON") || error.message.includes("parse")) {
+        errorMessage = "Response parsing error";
+        errorDetails = "Received an invalid response from the AI service. Please try again.";
+      }
+    }
+    
     return NextResponse.json({ 
-      error: "Failed to analyze resume", 
-      details: error instanceof Error ? error.message : String(error)
+      error: errorMessage, 
+      details: errorDetails
     }, { status: 500 });
   }
 }
+
 

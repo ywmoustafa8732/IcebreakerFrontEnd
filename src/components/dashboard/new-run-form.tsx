@@ -7,8 +7,8 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { InstitutionSelect } from "@/components/dashboard/institution-select";
 import { ResumeUploader } from "@/components/resume/resume-uploader";
-import { TemplateEditor } from "@/components/drafts/template-editor";
 import { useToast } from "@/hooks/use-toast";
+import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
 type Candidate = {
   name?: string;
@@ -17,31 +17,90 @@ type Candidate = {
   url?: string;
   emailDraft?: string | null;
   subject?: string;
+  professorName?: string;
+  professorTitle?: string;
+  professorResearch?: string;
 };
 
 export function NewRunForm() {
   const [institution, setInstitution] = useState<string>();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
-  const [template, setTemplate] = useState<string>();
   const [runName, setRunName] = useState("");
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const { user } = useFirebaseUser();
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    
+    if (!user) {
+      toast({
+        title: "Not authenticated",
+        description: "Please sign in to create a run.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    if (!candidate?.emailDraft) {
+      toast({
+        title: "No email template",
+        description: "Please upload a resume to generate an email template first.",
+        variant: "destructive"
+      });
+      return;
+    }
+    
     setSaving(true);
 
     try {
-      // In a real implementation this would call Firestore via /api/runs
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      toast({
-        title: "Run created",
-        description: "The outreach run has been initialized."
+      // Save the email template to Firestore
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          userId: user.uid,
+          runName: runName || "Unnamed Run",
+          candidateName: candidate.name,
+          candidateEmail: candidate.email,
+          emailTemplate: candidate.emailDraft,
+          subject: candidate.subject,
+          summary: candidate.summary,
+          professorName: candidate.professorName,
+          professorTitle: candidate.professorTitle,
+          professorResearch: candidate.professorResearch
+        })
       });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error("Create run error:", errorData);
+        
+        if (errorData.instructions) {
+          toast({
+            title: errorData.error || "Failed to create run",
+            description: errorData.details || "Please try again",
+            variant: "destructive"
+          });
+          return;
+        }
+        
+        throw new Error(errorData.details || "Failed to create run");
+      }
+
+      const data = await response.json();
+      
+      toast({
+        title: "Run created successfully!",
+        description: `Your email template has been saved. View it in the Runs tab.`
+      });
+      
+      // Reset form
       setRunName("");
       setInstitution(undefined);
       setCandidate(null);
-      setTemplate(undefined);
     } catch (error) {
       console.error(error);
       toast({
@@ -107,15 +166,6 @@ export function NewRunForm() {
               )}
             </div>
           ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Email template</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <TemplateEditor value={template} onChange={setTemplate} />
         </CardContent>
       </Card>
 

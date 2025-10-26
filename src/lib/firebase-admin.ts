@@ -22,5 +22,15 @@ if (process.env.FIREBASE_STORAGE_BUCKET) {
 const adminApp = getApps().length ? getApp() : initializeApp(options);
 
 export const adminAuth = getAuth(adminApp);
-export const adminDb = getFirestore(adminApp);
+
+// IMPORTANT: Specify the "icebreaker" database (not the default database)
+// If you have multiple Firestore databases, you must specify the database ID
+export const adminDb = getFirestore(adminApp, "icebreaker");
+
 export const adminStorage = getStorage(adminApp);
+
+// Initialize Firestore settings
+if (adminDb && serviceAccountKey) {
+  console.log("✅ Firebase Admin initialized for project:", serviceAccountKey.project_id);
+  console.log("✅ Using Firestore database: icebreaker");
+}

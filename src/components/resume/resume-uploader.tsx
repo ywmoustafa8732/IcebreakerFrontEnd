@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
@@ -26,6 +26,9 @@ type ResumeUploaderProps = {
     url: string;
     emailDraft?: string | null;
     subject?: string;
+    professorName?: string;
+    professorTitle?: string;
+    professorResearch?: string;
   }) => void;
 };
 
@@ -33,6 +36,9 @@ type ResumeInfo = {
   emailTemplate?: string;
   name?: string;
   email?: string;
+  professorName?: string;
+  professorTitle?: string;
+  professorResearch?: string;
 };
 
 export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
@@ -43,8 +49,136 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   const [extracting, setExtracting] = useState(false);
   const [resumeInfo, setResumeInfo] = useState<ResumeInfo | null>(null);
   const [analyzingWithClaude, setAnalyzingWithClaude] = useState(false);
+  const [cachedResume, setCachedResume] = useState<any>(null);
+  const [loadingCache, setLoadingCache] = useState(false);
+  const [showUploadNew, setShowUploadNew] = useState(false);
+  const [cacheChecked, setCacheChecked] = useState(false);
   const { toast } = useToast();
   const { user, loading: authLoading } = useFirebaseUser();
+
+  // Function to load cached resume
+  const loadCachedResume = useCallback(async () => {
+    if (!user) {
+      console.log("[ResumeUploader] No user, skipping cache load");
+      return;
+    }
+    
+    setLoadingCache(true);
+    setCacheChecked(false);
+    console.log("[ResumeUploader] Loading cached resume for user:", user.uid);
+    
+    try {
+      const response = await fetch(`/api/resumes?userId=${user.uid}`);
+      console.log("[ResumeUploader] Cache response status:", response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log("[ResumeUploader] Cache data:", data);
+        
+        if (data.hasResume && data.resume) {
+          setCachedResume(data.resume);
+          setShowUploadNew(false); // Make sure to show the cached resume
+          console.log("[ResumeUploader] ✓ Cached resume loaded:", data.resume.name);
+          // Only show toast on initial load, not on refresh
+          if (!cacheChecked) {
+            toast({
+              title: "Previous resume found",
+              description: "You can use your previous resume or upload a new one."
+            });
+          }
+        } else {
+          console.log("[ResumeUploader] No cached resume found");
+          setCachedResume(null);
+          setShowUploadNew(true);
+        }
+      } else {
+        const errorData = await response.json();
+        console.error("[ResumeUploader] Failed to load cache:", errorData);
+        setShowUploadNew(true);
+      }
+    } catch (error) {
+      console.error("[ResumeUploader] Failed to load cached resume:", error);
+      setShowUploadNew(true);
+    } finally {
+      setLoadingCache(false);
+      setCacheChecked(true);
+    }
+  }, [user, toast, cacheChecked]);
+
+  // Check for cached resume on mount
+  useEffect(() => {
+    if (user && !cacheChecked) {
+      loadCachedResume();
+    }
+  }, [user, cacheChecked, loadCachedResume]);
+
+  const useCachedResume = async () => {
+    if (!cachedResume) return;
+
+    setAnalyzingWithClaude(true);
+    try {
+      // Analyze the cached resume text again to get a fresh email template
+      const analyzeResponse = await fetch("/api/analyze-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          resumeText: cachedResume.resumeText,
+          userId: user?.uid 
+        })
+      });
+
+      if (analyzeResponse.ok) {
+        const analyzeData = (await analyzeResponse.json()) as { info?: ResumeInfo };
+        const info = analyzeData.info ?? {};
+        setResumeInfo(info);
+
+        toast({
+          title: "Email template generated!",
+          description: "Using your cached resume with a fresh email template."
+        });
+
+        onParsed?.({
+          url: cachedResume.fileUrl,
+          name: info.name || cachedResume.name,
+          email: info.email || cachedResume.email,
+          emailDraft: info.emailTemplate,
+          summary: cachedResume.resumeText.substring(0, 200),
+          professorName: info.professorName,
+          professorTitle: info.professorTitle,
+          professorResearch: info.professorResearch
+        });
+
+        // Update last used timestamp
+        await fetch("/api/resumes", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ 
+            userId: user?.uid, 
+            resumeId: cachedResume.id 
+          })
+        });
+
+        setResumeUploaded(true);
+      } else {
+        const errorData = await analyzeResponse.json();
+        console.error("Claude analysis failed", analyzeResponse.status, errorData);
+        toast({
+          title: "Analysis failed",
+          description: errorData.details || "Couldn't analyze cached resume. Please try uploading a new one.",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      console.error("Failed to use cached resume", error);
+      toast({
+        title: "Error",
+        description: "Failed to use cached resume. Please upload a new one.",
+        variant: "destructive"
+      });
+    } finally {
+      setAnalyzingWithClaude(false);
+    }
+  };
 
   const extractTextFromPDF = async (file: File): Promise<string> => {
     const arrayBuffer = await file.arrayBuffer();
@@ -139,31 +273,69 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
           const analyzeResponse = await fetch("/api/analyze-resume", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ resumeText: text })
+            body: JSON.stringify({ 
+              resumeText: text,
+              userId: user.uid 
+            })
           });
 
-                  if (analyzeResponse.ok) {
-                    const analyzeData = (await analyzeResponse.json()) as { info?: ResumeInfo };
-                    const info = analyzeData.info ?? {};
-                    setResumeInfo(info);
+          if (analyzeResponse.ok) {
+            const analyzeData = (await analyzeResponse.json()) as { info?: ResumeInfo };
+            const info = analyzeData.info ?? {};
+            setResumeInfo(info);
 
-                    toast({
-                      title: "Email template generated!",
-                      description: "Claude has created a professional introduction email for you."
-                    });
+            toast({
+              title: "Email template generated!",
+              description: "Claude has created a professional introduction email for you."
+            });
 
-                    onParsed?.({
-                      url,
-                      name: info.name,
-                      email: info.email,
-                      emailDraft: info.emailTemplate,
-                      summary: text.substring(0, 200)
-                    });
+            onParsed?.({
+              url,
+              name: info.name,
+              email: info.email,
+              emailDraft: info.emailTemplate,
+              summary: text.substring(0, 200),
+              professorName: info.professorName,
+              professorTitle: info.professorTitle,
+              professorResearch: info.professorResearch
+            });
+
+            // Save resume to cache
+            try {
+              console.log("[ResumeUploader] Caching resume for user:", user.uid);
+              const cacheResponse = await fetch("/api/resumes", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  userId: user.uid,
+                  resumeText: text,
+                  fileUrl: url,
+                  fileName: file.name,
+                  name: info.name,
+                  email: info.email,
+                  analyzedData: info
+                })
+              });
+              
+              if (cacheResponse.ok) {
+                const cacheData = await cacheResponse.json();
+                console.log("[ResumeUploader] ✓ Resume cached successfully:", cacheData.resumeId);
+                
+                // Reload the cache to show the newly uploaded resume
+                await loadCachedResume();
+              } else {
+                const errorData = await cacheResponse.json();
+                console.error("[ResumeUploader] Failed to cache resume:", errorData);
+              }
+            } catch (cacheError) {
+              console.error("[ResumeUploader] Cache error:", cacheError);
+            }
           } else {
-            console.error("Claude analysis failed", analyzeResponse.status);
+            const errorData = await analyzeResponse.json();
+            console.error("Claude analysis failed", analyzeResponse.status, errorData);
             toast({
               title: "Analysis incomplete",
-              description: "Text extracted but couldn't analyze with AI.",
+              description: errorData.details || "Text extracted but couldn't analyze with AI.",
               variant: "destructive"
             });
           }
@@ -201,35 +373,150 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <Input ref={fileInputRef} type="file" accept={ACCEPTED_FILES.join(",")} disabled={uploading || authLoading || extracting || analyzingWithClaude} />
-        <Button type="button" disabled={uploading || authLoading || extracting || analyzingWithClaude} onClick={handleUpload}>
-          {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithClaude ? "Analyzing with AI…" : "Upload résumé"}
-        </Button>
-        {resumeUploaded && !extracting && !analyzingWithClaude && (
-          <p className="text-sm text-green-600">✓ Resume uploaded successfully!</p>
-        )}
-      </div>
+      {loadingCache && (
+        <div className="rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+          Loading your previous resume...
+        </div>
+      )}
+
+      {/* Always show cached resume info if it exists */}
+      {cachedResume && !showUploadNew && (
+        <div className="rounded-md border border-green-200 bg-green-50 p-4">
+          <div className="flex items-start justify-between mb-2">
+            <h3 className="text-sm font-semibold text-green-900">✓ Previous Resume Found</h3>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 text-xs"
+              onClick={loadCachedResume}
+              disabled={loadingCache}
+            >
+              🔄 Refresh
+            </Button>
+          </div>
+          <p className="text-sm text-green-800 mb-3">
+            <strong>{cachedResume.name || "Previous resume"}</strong>
+            {cachedResume.email && ` (${cachedResume.email})`}
+          </p>
+          <p className="text-xs text-green-700 mb-3">
+            Uploaded: {new Date(cachedResume.uploadedAt).toLocaleDateString()}
+          </p>
+          <p className="text-xs text-green-700 mb-3">
+            File: {cachedResume.fileName || "resume.pdf"}
+          </p>
+          {!resumeInfo && (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={analyzingWithClaude || uploading || extracting}
+                onClick={useCachedResume}
+              >
+                {analyzingWithClaude ? "Generating template..." : "Use this resume"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowUploadNew(true)}
+              >
+                Upload new resume
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Show manual check button if no cache found */}
+      {!loadingCache && !cachedResume && cacheChecked && !showUploadNew && (
+        <div className="rounded-md border border-yellow-200 bg-yellow-50 p-4">
+          <p className="text-sm text-yellow-900 mb-3">
+            No previously uploaded resume found. Upload one to get started!
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setShowUploadNew(true)}
+          >
+            Upload Resume
+          </Button>
+        </div>
+      )}
+
+      {/* Upload section */}
+      {(showUploadNew || (!cachedResume && !loadingCache)) && !resumeInfo && (
+        <div className="flex flex-col gap-2">
+          <Input ref={fileInputRef} type="file" accept={ACCEPTED_FILES.join(",")} disabled={uploading || authLoading || extracting || analyzingWithClaude} />
+          <Button type="button" disabled={uploading || authLoading || extracting || analyzingWithClaude} onClick={handleUpload}>
+            {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithClaude ? "Analyzing with AI…" : "Upload résumé"}
+          </Button>
+        </div>
+      )}
+
+      {/* Show progress indicators */}
+      {(uploading || extracting || analyzingWithClaude) && (
+        <div className="rounded-md border border-blue-200 bg-blue-50 p-4">
+          <div className="flex items-center gap-3">
+            <div className="animate-spin h-5 w-5 border-2 border-blue-600 border-t-transparent rounded-full"></div>
+            <div className="text-sm text-blue-900">
+              {uploading && "📤 Uploading resume..."}
+              {extracting && "📄 Extracting text from PDF..."}
+              {analyzingWithClaude && "🤖 Generating personalized email template with AI..."}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Success message after upload */}
+      {resumeUploaded && !extracting && !analyzingWithClaude && !resumeInfo && (
+        <p className="text-sm text-green-600">✓ Resume processed successfully!</p>
+      )}
 
       {resumeInfo?.emailTemplate && (
         <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold text-blue-900">📧 Generated Email Template</h3>
-            <Button 
-              size="sm" 
-              variant="outline"
-              onClick={() => {
-                navigator.clipboard.writeText(resumeInfo.emailTemplate || "");
-                toast({ title: "Copied!", description: "Email template copied to clipboard" });
-              }}
-            >
-              Copy
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                size="sm" 
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(resumeInfo.emailTemplate || "");
+                  toast({ title: "Copied!", description: "Email template copied to clipboard" });
+                }}
+              >
+                Copy
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setResumeInfo(null);
+                  setResumeUploaded(false);
+                  toast({ title: "Ready for new template", description: "Generate another email template" });
+                }}
+              >
+                Generate New
+              </Button>
+            </div>
           </div>
           {resumeInfo.name && resumeInfo.email && (
             <div className="text-xs text-blue-700 flex gap-4">
               <span><strong>From:</strong> {resumeInfo.name}</span>
               <span><strong>Email:</strong> {resumeInfo.email}</span>
+            </div>
+          )}
+          {resumeInfo.professorName && (
+            <div className="rounded border border-green-200 bg-green-50 p-3 text-sm">
+              <div className="font-semibold text-green-900 mb-1">🎯 Targeted Recipient:</div>
+              <div className="text-green-800">
+                <div><strong>{resumeInfo.professorName}</strong></div>
+                {resumeInfo.professorTitle && <div className="text-xs">{resumeInfo.professorTitle}</div>}
+                {resumeInfo.professorResearch && (
+                  <div className="text-xs mt-1 italic">Research: {resumeInfo.professorResearch}</div>
+                )}
+              </div>
             </div>
           )}
           <div className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded bg-white p-4 text-sm leading-relaxed text-gray-800 shadow-sm">
