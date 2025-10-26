@@ -75,9 +75,6 @@ export default function IntroPage() {
                   <Link href="/sign-in">Get started</Link>
                 </Button>
               )}
-              <Button size="lg" variant="outline" asChild>
-                <Link href="#features">Explore features</Link>
-              </Button>
             </div>
           </div>
 
