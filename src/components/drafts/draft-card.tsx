@@ -7,20 +7,20 @@ export type DraftCardProps = {
   id: string;
   subject: string;
   recipient: string;
-  status: "pending" | "approved" | "sent";
+  status: "draft" | "approved" | "sent";
   updatedAt: string;
   onApprove?: (id: string) => void;
   onSend?: (id: string) => void;
 };
 
 const statusCopy: Record<DraftCardProps["status"], string> = {
-  pending: "Awaiting review",
+  draft: "Awaiting review",
   approved: "Ready to send",
   sent: "Delivered"
 };
 
 export function DraftCard({ id, subject, recipient, status, updatedAt, onApprove, onSend }: DraftCardProps) {
-  const approveDisabled = status !== "pending";
+  const approveDisabled = status !== "draft";
   const sendDisabled = status !== "approved";
 
   return (
