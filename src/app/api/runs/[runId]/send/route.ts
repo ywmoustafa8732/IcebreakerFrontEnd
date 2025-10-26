@@ -1,0 +1,171 @@
+import { NextResponse } from "next/server";
+import { adminDb } from "@/lib/firebase-admin";
+import { google } from "googleapis";
+
+type RouteContext = {
+  params: { runId: string };
+};
+
+// Gmail OAuth2 configuration
+const GMAIL_CLIENT_ID = process.env.GMAIL_CLIENT_ID;
+const GMAIL_CLIENT_SECRET = process.env.GMAIL_CLIENT_SECRET;
+const GMAIL_REDIRECT_URI = process.env.GMAIL_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
+
+export async function POST(
+  request: Request,
+  { params }: RouteContext
+) {
+  try {
+    const body = await request.json();
+    const { userId } = body;
+    const { runId } = params;
+
+    if (!userId || !runId) {
+      return NextResponse.json(
+        { error: "Missing userId or runId" },
+        { status: 400 }
+      );
+    }
+
+    console.log(`[runs/${runId}/send] Sending email for user: ${userId}`);
+
+    // Fetch the run data
+    const runDoc = await adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("runs")
+      .doc(runId)
+      .get();
+
+    if (!runDoc.exists) {
+      return NextResponse.json(
+        { error: "Run not found" },
+        { status: 404 }
+      );
+    }
+
+    const runData = runDoc.data();
+
+    // Check if run is approved
+    if (runData?.status !== "approved") {
+      return NextResponse.json(
+        { error: "Email must be approved before sending" },
+        { status: 400 }
+      );
+    }
+
+    // Check if professor email exists
+    if (!runData.professorEmail) {
+      return NextResponse.json(
+        { error: "Professor email not found. Cannot send email." },
+        { status: 400 }
+      );
+    }
+
+    // Get user's Gmail tokens from Firestore
+    const userDoc = await adminDb
+      .collection("users")
+      .doc(userId)
+      .get();
+
+    const userData = userDoc.data();
+    const gmailTokens = userData?.gmailTokens;
+
+    if (!gmailTokens || !gmailTokens.access_token) {
+      return NextResponse.json(
+        { 
+          error: "Gmail not connected", 
+          details: "Please connect your Gmail account first",
+          needsAuth: true,
+          authUrl: `/api/auth/gmail?userId=${userId}`
+        },
+        { status: 401 }
+      );
+    }
+
+    // Set up Gmail API client
+    const oauth2Client = new google.auth.OAuth2(
+      GMAIL_CLIENT_ID,
+      GMAIL_CLIENT_SECRET,
+      GMAIL_REDIRECT_URI
+    );
+
+    oauth2Client.setCredentials(gmailTokens);
+
+    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+
+    // Prepare email
+    const emailSubject = runData.subject || "Research Collaboration Inquiry";
+    const emailBody = runData.body || "";
+    const senderEmail = runData.candidateEmail || userData?.email || "";
+
+    // Create email in RFC 2822 format
+    const email = [
+      `From: ${senderEmail}`,
+      `To: ${runData.professorEmail}`,
+      `Subject: ${emailSubject}`,
+      "",
+      emailBody
+    ].join("\n");
+
+    // Encode email to base64
+    const encodedEmail = Buffer.from(email)
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+
+    console.log(`[runs/${runId}/send] Sending email to: ${runData.professorEmail}`);
+
+    // Send email
+    await gmail.users.messages.send({
+      userId: "me",
+      requestBody: {
+        raw: encodedEmail
+      }
+    });
+
+    // Update run status to sent
+    await adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("runs")
+      .doc(runId)
+      .update({
+        status: "sent",
+        sentAt: new Date().toISOString()
+      });
+
+    console.log(`[runs/${runId}/send] ✓ Email sent successfully`);
+
+    return NextResponse.json({ 
+      success: true,
+      message: "Email sent successfully"
+    });
+  } catch (error) {
+    console.error(`[runs/send] Error:`, error);
+    
+    // Handle specific Gmail API errors
+    if (error instanceof Error) {
+      if (error.message.includes("invalid_grant")) {
+        return NextResponse.json(
+          { 
+            error: "Gmail authentication expired", 
+            details: "Please reconnect your Gmail account",
+            needsAuth: true 
+          },
+          { status: 401 }
+        );
+      }
+    }
+
+    return NextResponse.json(
+      { 
+        error: "Failed to send email",
+        details: error instanceof Error ? error.message : "Unknown error"
+      },
+      { status: 500 }
+    );
+  }
+}
+
