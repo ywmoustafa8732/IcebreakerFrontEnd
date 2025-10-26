@@ -36,6 +36,8 @@ type ResumeUploaderProps = {
 
 type ResumeInfo = {
   emailTemplate?: string;
+  subject?: string;
+  body?: string;
   name?: string;
   email?: string;
   professorName?: string;
@@ -149,7 +151,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
           url: cachedResume.fileUrl,
           name: info.name || cachedResume.name,
           email: info.email || cachedResume.email,
-          emailDraft: info.emailTemplate,
+          emailDraft: info.body || info.emailTemplate,
           summary: cachedResume.resumeText.substring(0, 200),
           professorName: info.professorName,
           professorTitle: info.professorTitle,
@@ -305,7 +307,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               url,
               name: info.name,
               email: info.email,
-              emailDraft: info.emailTemplate,
+              emailDraft: info.body || info.emailTemplate,
               summary: text.substring(0, 200),
               professorName: info.professorName,
               professorTitle: info.professorTitle,
@@ -528,7 +530,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         <p className="text-sm text-green-600">✓ Resume processed successfully!</p>
       )}
 
-      {resumeInfo?.emailTemplate && (
+      {(resumeInfo?.subject || resumeInfo?.body || resumeInfo?.emailTemplate) && (
         <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold text-blue-900">📧 Generated Email Template</h3>
@@ -537,7 +539,10 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                 size="sm" 
                 variant="outline"
                 onClick={() => {
-                  navigator.clipboard.writeText(resumeInfo.emailTemplate || "");
+                  const fullEmail = resumeInfo.subject && resumeInfo.body
+                    ? `Subject: ${resumeInfo.subject}\n\n${resumeInfo.body}`
+                    : resumeInfo.emailTemplate || "";
+                  navigator.clipboard.writeText(fullEmail);
                   toast({ title: "Copied!", description: "Email template copied to clipboard" });
                 }}
               >
@@ -571,11 +576,17 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                 {resumeInfo.professorResearch && (
                   <div className="text-xs mt-1 italic">Research: {resumeInfo.professorResearch}</div>
                 )}
+                {resumeInfo.subject && (
+                  <div className="mt-2 text-xs">
+                    <span className="font-medium">Subject:</span>{" "}
+                    <span className="text-green-900">{resumeInfo.subject}</span>
+                  </div>
+                )}
               </div>
             </div>
           )}
           <div className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded bg-white p-4 text-sm leading-relaxed text-gray-800 shadow-sm">
-            {resumeInfo.emailTemplate}
+            {resumeInfo.body || resumeInfo.emailTemplate}
           </div>
         </div>
       )}

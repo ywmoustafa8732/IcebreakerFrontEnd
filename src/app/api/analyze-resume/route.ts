@@ -7,6 +7,8 @@ type AnalyzeResumeBody = {
 
 type ResumeInfo = {
   emailTemplate?: string;
+  subject?: string;
+  body?: string;
   name?: string;
   email?: string;
   professorName?: string;
@@ -309,7 +311,8 @@ The email MUST:
 - Clearly reference the professor's name and research area multiple times
 
 Return ONLY valid JSON with these fields:
-- emailTemplate (complete formatted email including Subject:, greeting, body, closing, and signature)
+- subject (ONLY the subject line text, without "Subject:" prefix)
+- body (ONLY the email body with greeting, paragraphs, closing, and signature - NO subject line)
 - name (student's full name from resume)
 - email (student's email from resume)
 - professorName ("${professorInfo.name}")
@@ -351,6 +354,22 @@ ${body.resumeText}`;
       parsed.professorUrl = professorInfo.url;
     }
     
+    // Create emailTemplate from subject and body for backwards compatibility
+    if (parsed.subject && parsed.body) {
+      parsed.emailTemplate = `Subject: ${parsed.subject}\n\n${parsed.body}`;
+    } else if (parsed.emailTemplate) {
+      // If Claude still returns emailTemplate, parse it to extract subject and body
+      const subjectMatch = parsed.emailTemplate.match(/^Subject:\s*(.+?)[\r\n]+/i);
+      if (subjectMatch) {
+        parsed.subject = subjectMatch[1].trim();
+        parsed.body = parsed.emailTemplate.replace(/^Subject:\s*.+?[\r\n]+/i, "").trim();
+      } else {
+        // If no subject found, use the whole thing as body
+        parsed.body = parsed.emailTemplate;
+        parsed.subject = `Research Collaboration Interest - ${professorInfo.research}`;
+      }
+    }
+    
     console.log("[analyze-resume] ✅ Generated personalized email to professor:", parsed.professorName);
     console.log("[analyze-resume] Professor details:", {
       name: parsed.professorName,
@@ -359,6 +378,7 @@ ${body.resumeText}`;
       email: parsed.professorEmail || "(not found)",
       url: parsed.professorUrl
     });
+    console.log("[analyze-resume] Subject:", parsed.subject);
 
     return NextResponse.json({ success: true, info: parsed });
   } catch (error) {
