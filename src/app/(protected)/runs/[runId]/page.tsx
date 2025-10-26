@@ -42,10 +42,13 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editingProfessor, setEditingProfessor] = useState(false);
+  const [savingProfessor, setSavingProfessor] = useState(false);
   
   // Editable fields
   const [editedSubject, setEditedSubject] = useState("");
   const [editedBody, setEditedBody] = useState("");
+  const [editedProfessorEmail, setEditedProfessorEmail] = useState("");
 
   useEffect(() => {
     const fetchRun = async () => {
@@ -59,6 +62,7 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
           setRun(data.run);
           setEditedSubject(data.run.subject);
           setEditedBody(data.run.body);
+          setEditedProfessorEmail(data.run.professorEmail || "");
         } else {
           console.error("Failed to fetch run");
           toast({
@@ -125,6 +129,47 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
     setEditing(false);
   };
 
+  const handleSaveProfessorEmail = async () => {
+    if (!user || !run) return;
+
+    setSavingProfessor(true);
+    try {
+      const response = await fetch(`/api/runs/${params.runId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.uid,
+          professorEmail: editedProfessorEmail
+        })
+      });
+
+      if (response.ok) {
+        setRun({ ...run, professorEmail: editedProfessorEmail });
+        setEditingProfessor(false);
+        toast({
+          title: "Saved!",
+          description: "Professor email has been updated successfully."
+        });
+      } else {
+        throw new Error("Failed to save");
+      }
+    } catch (error) {
+      console.error("Error saving professor email:", error);
+      toast({
+        title: "Error",
+        description: "Failed to save professor email. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setSavingProfessor(false);
+    }
+  };
+
+  const handleCancelProfessorEmail = () => {
+    setEditedProfessorEmail(run?.professorEmail || "");
+    setEditingProfessor(false);
+  };
+
   if (loading) {
     return (
       <AppShell>
@@ -163,8 +208,22 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
 
         {/* Professor Information */}
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Target Professor</CardTitle>
+            {!editingProfessor ? (
+              <Button onClick={() => setEditingProfessor(true)} size="sm" variant="outline">
+                Edit Email
+              </Button>
+            ) : (
+              <div className="flex gap-2">
+                <Button onClick={handleSaveProfessorEmail} size="sm" disabled={savingProfessor}>
+                  {savingProfessor ? "Saving..." : "Save"}
+                </Button>
+                <Button onClick={handleCancelProfessorEmail} size="sm" variant="outline" disabled={savingProfessor}>
+                  Cancel
+                </Button>
+              </div>
+            )}
           </CardHeader>
           <CardContent className="space-y-3">
             <div>
@@ -173,17 +232,32 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
             <div className="text-sm">
               <span className="font-medium">Research Focus:</span> {run.professorResearch}
             </div>
-            {run.professorEmail && (
-              <div className="text-sm">
-                <span className="font-medium">Email:</span>{" "}
-                <a 
-                  href={`mailto:${run.professorEmail}`}
-                  className="text-blue-600 hover:text-blue-800 underline"
-                >
-                  {run.professorEmail}
-                </a>
-              </div>
-            )}
+            
+            {/* Professor Email - Editable */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Professor Email (Optional):</label>
+              {editingProfessor ? (
+                <Input
+                  type="email"
+                  value={editedProfessorEmail}
+                  onChange={(e) => setEditedProfessorEmail(e.target.value)}
+                  placeholder="professor@university.edu"
+                  className="max-w-md"
+                />
+              ) : run.professorEmail ? (
+                <div className="text-sm">
+                  <a 
+                    href={`mailto:${run.professorEmail}`}
+                    className="text-blue-600 hover:text-blue-800 underline"
+                  >
+                    {run.professorEmail}
+                  </a>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground italic">No email provided</p>
+              )}
+            </div>
+
             {run.professorUrl && (
               <div className="text-sm">
                 <span className="font-medium">Profile:</span>{" "}

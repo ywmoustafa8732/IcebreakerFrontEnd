@@ -69,7 +69,7 @@ export async function PATCH(
 ) {
   try {
     const body = await request.json();
-    const { userId, subject, body: emailBody } = body;
+    const { userId, subject, body: emailBody, professorEmail } = body;
 
     if (!userId) {
       return NextResponse.json(
@@ -78,7 +78,7 @@ export async function PATCH(
       );
     }
 
-    if (!subject && !emailBody) {
+    if (!subject && !emailBody && professorEmail === undefined) {
       return NextResponse.json(
         { error: "Missing fields to update" },
         { status: 400 }
@@ -91,6 +91,7 @@ export async function PATCH(
     const updateData: any = {};
     if (subject) updateData.subject = subject;
     if (emailBody) updateData.body = emailBody;
+    if (professorEmail !== undefined) updateData.professorEmail = professorEmail;
     updateData.updatedAt = new Date().toISOString();
 
     // Update the run document

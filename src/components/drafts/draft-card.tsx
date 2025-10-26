@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -26,7 +28,12 @@ export function DraftCard({ id, subject, recipient, status, updatedAt, onApprove
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{subject}</CardTitle>
+        <CardTitle className="flex items-center justify-between">
+          <span className="truncate">{subject}</span>
+          <Button asChild variant="ghost" size="sm">
+            <Link href={`/runs/${id}`}>Edit</Link>
+          </Button>
+        </CardTitle>
         <CardDescription>{recipient}</CardDescription>
       </CardHeader>
       <CardContent className="text-sm text-muted-foreground">
