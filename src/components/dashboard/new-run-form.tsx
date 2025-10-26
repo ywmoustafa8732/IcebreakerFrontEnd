@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { InstitutionSelect } from "@/components/dashboard/institution-select";
 import { ResumeUploader } from "@/components/resume/resume-uploader";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
@@ -25,7 +24,6 @@ type Candidate = {
 };
 
 export function NewRunForm() {
-  const [institution, setInstitution] = useState<string>();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [runName, setRunName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -103,7 +101,6 @@ export function NewRunForm() {
       
       // Reset form
       setRunName("");
-      setInstitution(undefined);
       setCandidate(null);
     } catch (error) {
       console.error(error);
@@ -134,10 +131,6 @@ export function NewRunForm() {
               value={runName}
               onChange={(event) => setRunName(event.target.value)}
             />
-          </div>
-          <div className="grid gap-2">
-            <label className="text-sm font-medium">Target institution</label>
-            <InstitutionSelect value={institution} onChange={setInstitution} />
           </div>
         </CardContent>
       </Card>
