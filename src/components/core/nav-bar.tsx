@@ -1,6 +1,10 @@
 "use client";
 
+import { useState } from "react";
+
+import { signOut } from "firebase/auth";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -13,9 +17,46 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { getFirebaseAuth } from "@/lib/firebase-client";
+import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
 export function NavBar() {
-  const initials = "IB";
+  const { user } = useFirebaseUser();
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+
+  // Get user initials from display name or email
+  const getInitials = () => {
+    if (!user) return "IB";
+    
+    if (user.displayName) {
+      const names = user.displayName.split(" ");
+      if (names.length >= 2) {
+        return `${names[0][0]}${names[names.length - 1][0]}`.toUpperCase();
+      }
+      return user.displayName.substring(0, 2).toUpperCase();
+    }
+    
+    if (user.email) {
+      return user.email.substring(0, 2).toUpperCase();
+    }
+    
+    return "IB";
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      const auth = getFirebaseAuth();
+      await signOut(auth);
+      router.replace("/intro");
+    } catch (error) {
+      console.error("Sign-out failed:", error);
+      setSigningOut(false);
+    }
+  };
+
+  const initials = getInitials();
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
@@ -32,7 +73,9 @@ export function NavBar() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>My account</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              {user?.displayName || user?.email || "My account"}
+            </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
@@ -44,8 +87,13 @@ export function NavBar() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <button type="button" className="w-full text-left">
-                Sign out
+              <button 
+                type="button" 
+                className="w-full text-left"
+                onClick={handleSignOut}
+                disabled={signingOut}
+              >
+                {signingOut ? "Signing out..." : "Sign out"}
               </button>
             </DropdownMenuItem>
           </DropdownMenuContent>
