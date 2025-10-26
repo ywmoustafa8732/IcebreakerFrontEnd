@@ -176,6 +176,29 @@ ${searchResultsText}`;
       throw new Error("Professor already contacted");
     }
     
+    // STRICT INSTITUTION VALIDATION: If institution specified, verify it's in the title
+    if (institution) {
+      const titleLower = professorData.title.toLowerCase();
+      const institutionLower = institution.toLowerCase();
+      
+      // Check if the institution name appears in the title
+      // Handle common variations (e.g., "UMD" vs "University of Maryland")
+      const institutionKeywords = institutionLower.split(/\s+/).filter(word => 
+        word.length > 3 && !['university', 'of', 'the'].includes(word)
+      );
+      
+      const hasMatch = institutionKeywords.some(keyword => titleLower.includes(keyword)) || 
+                       titleLower.includes(institutionLower);
+      
+      if (!hasMatch) {
+        console.error(`[analyze-resume] ❌ Professor ${professorData.name} is not from ${institution}`);
+        console.error(`[analyze-resume] Professor's affiliation: ${professorData.title}`);
+        throw new Error(`Professor not from specified institution: ${institution}`);
+      }
+      
+      console.log(`[analyze-resume] ✅ Verified professor is from ${institution}`);
+    }
+    
     console.log("[analyze-resume] ✅ Found professor:", professorData.name);
     if (professorData.email) {
       console.log("[analyze-resume] ✉️ Professor email:", professorData.email);
@@ -208,76 +231,101 @@ async function searchForProfessorEmail(
     const universityMatch = professorTitle.match(/,\s*(.+?)(?:,|$)/);
     const university = universityMatch ? universityMatch[1].trim() : "";
     
-    // Build email search query
-    const searchQuery = `${professorName} ${university} email contact`;
-    console.log("[analyze-resume] 🔍 Searching for professor email:", searchQuery);
+    // Try multiple search strategies in order
+    const searchStrategies = [
+      // Strategy 1: Faculty page with email
+      `${professorName} ${university} faculty page email`,
+      // Strategy 2: Department directory
+      `${professorName} ${university} computer science directory email contact`,
+      // Strategy 3: University profile
+      `"${professorName}" ${university} profile email`,
+      // Strategy 4: Research lab or personal website
+      `${professorName} ${university} research lab website contact`
+    ];
     
-    // Call Google Custom Search API
-    const searchUrl = new URL("https://www.googleapis.com/customsearch/v1");
-    searchUrl.searchParams.set("key", googleApiKey);
-    searchUrl.searchParams.set("cx", searchEngineId);
-    searchUrl.searchParams.set("q", searchQuery);
-    searchUrl.searchParams.set("num", "10");
-    
-    const response = await fetch(searchUrl.toString());
-    
-    if (!response.ok) {
-      console.error("[analyze-resume] Email search API failed:", response.status);
-      return undefined;
-    }
-    
-    const searchResults = await response.json();
-    console.log("[analyze-resume] Email search returned", searchResults.items?.length || 0, "results");
-    
-    if (!searchResults.items || searchResults.items.length === 0) {
-      return undefined;
-    }
-    
-    // Use Claude to extract email from search results
-    const searchResultsText = searchResults.items
-      .map((item: any, idx: number) => `
+    for (let i = 0; i < searchStrategies.length; i++) {
+      const searchQuery = searchStrategies[i];
+      console.log(`[analyze-resume] 🔍 Email search attempt ${i + 1}/${searchStrategies.length}:`, searchQuery);
+      
+      // Call Google Custom Search API
+      const searchUrl = new URL("https://www.googleapis.com/customsearch/v1");
+      searchUrl.searchParams.set("key", googleApiKey);
+      searchUrl.searchParams.set("cx", searchEngineId);
+      searchUrl.searchParams.set("q", searchQuery);
+      searchUrl.searchParams.set("num", "10");
+      
+      const response = await fetch(searchUrl.toString());
+      
+      if (!response.ok) {
+        console.error(`[analyze-resume] Email search strategy ${i + 1} API failed:`, response.status);
+        continue; // Try next strategy
+      }
+      
+      const searchResults = await response.json();
+      console.log(`[analyze-resume] Strategy ${i + 1} returned`, searchResults.items?.length || 0, "results");
+      
+      if (!searchResults.items || searchResults.items.length === 0) {
+        continue; // Try next strategy
+      }
+      
+      // Use Claude to extract email from search results
+      const searchResultsText = searchResults.items
+        .map((item: any, idx: number) => `
 Result ${idx + 1}:
 Title: ${item.title}
 Link: ${item.link}
 Snippet: ${item.snippet}
 `)
-      .join("\n");
-    
-    const emailPrompt = `Extract the email address for ${professorName} from these search results.
+        .join("\n");
+      
+      const emailPrompt = `Extract the email address for Professor ${professorName} at ${university} from these search results.
 
 CRITICAL INSTRUCTIONS:
 1. Look for email addresses in format: name@university.edu or similar
-2. The email MUST belong to ${professorName}
-3. Verify it's a university/academic email address
-4. If you find a valid email, return ONLY the email address as plain text
-5. If no email is found, return exactly: "NOT_FOUND"
+2. The email MUST belong to ${professorName} specifically
+3. Verify it's from ${university} domain
+4. Common patterns: firstnamelastname@, flastname@, firstname.lastname@, etc.
+5. If you find a valid email, return ONLY the email address as plain text (no quotes, no extra text)
+6. If no email is found, return exactly: "NOT_FOUND"
 
 Search Results:
 ${searchResultsText}`;
 
-    const emailCompletion = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 200,
-      temperature: 0.1,
-      messages: [{ role: "user", content: emailPrompt }]
-    });
+      const emailCompletion = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 200,
+        temperature: 0,
+        messages: [{ role: "user", content: emailPrompt }]
+      });
 
-    const emailText = emailCompletion.content?.find((block) => block.type === "text");
-    const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
-    
-    console.log("[analyze-resume] Claude email extraction response:", emailContent);
-    
-    // Check if email was found
-    if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
-      // Extract just the email address (in case Claude added extra text)
-      const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
-      if (emailMatch) {
-        console.log("[analyze-resume] ✅ Found professor email:", emailMatch[1]);
-        return emailMatch[1];
+      const emailText = emailCompletion.content?.find((block) => block.type === "text");
+      const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
+      
+      console.log(`[analyze-resume] Strategy ${i + 1} Claude response:`, emailContent);
+      
+      // Check if email was found
+      if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
+        // Extract just the email address (in case Claude added extra text)
+        const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
+        if (emailMatch) {
+          const email = emailMatch[1];
+          // Verify email domain matches university (basic check)
+          const universityDomainPart = university.toLowerCase().replace(/[^a-z]/g, '');
+          const emailDomain = email.split('@')[1].toLowerCase();
+          
+          // If domain seems to match the university, accept it
+          if (emailDomain.includes(universityDomainPart) || universityDomainPart.includes(emailDomain.split('.')[0])) {
+            console.log("[analyze-resume] ✅ Found and verified professor email:", email);
+            return email;
+          } else {
+            console.log(`[analyze-resume] ⚠️ Email domain mismatch: ${emailDomain} doesn't match ${university}`);
+            // Continue to try next strategy
+          }
+        }
       }
     }
     
-    console.log("[analyze-resume] ⚠️ No email found in search results");
+    console.log("[analyze-resume] ❌ No email found after all search strategies");
     return undefined;
   } catch (error) {
     console.error("[analyze-resume] Email search error:", error);
@@ -295,7 +343,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as AnalyzeResumeRequestBody;
 
-    if (!body?.resumeText) {
+  if (!body?.resumeText) {
       console.error("[analyze-resume] Missing resumeText in request body");
       return NextResponse.json({ 
         error: "Missing resume text", 
@@ -309,10 +357,10 @@ export async function POST(request: Request) {
         error: "Empty resume text", 
         details: "The resume text cannot be empty" 
       }, { status: 400 });
-    }
+  }
 
-    const apiKey = process.env.CLAUDE_API_KEY;
-    if (!apiKey) {
+  const apiKey = process.env.CLAUDE_API_KEY;
+  if (!apiKey) {
       console.error("[analyze-resume] CLAUDE_API_KEY not configured");
       return NextResponse.json({ 
         error: "API configuration error", 
@@ -386,6 +434,15 @@ ${body.resumeText}`;
       if (foundEmail) {
         professorInfo.email = foundEmail;
       }
+    }
+    
+    // CRITICAL: Require email to be found (unless it's a manual professor search where user will add it later)
+    if (!professorInfo.email && !body.professorName) {
+      console.error("[analyze-resume] ❌ No email found for professor after extensive search");
+      return NextResponse.json({ 
+        error: "No professor email found", 
+        details: `Unable to find a contact email for ${professorInfo.name}. Please try again or manually search for a specific professor.` 
+      }, { status: 400 });
     }
 
     // Step 3: Generate personalized email TO THE PROFESSOR
