@@ -71,6 +71,7 @@ export async function POST(request: Request) {
       candidateName, 
       candidateEmail, 
       emailTemplate, 
+      body: emailBody,
       subject, 
       summary, 
       professorName, 
@@ -80,10 +81,16 @@ export async function POST(request: Request) {
       professorUrl
     } = body;
 
-    if (!userId || !emailTemplate) {
-      console.error("[templates] Missing required fields:", { userId: !!userId, emailTemplate: !!emailTemplate });
+    // Accept either body or emailTemplate (backwards compatibility)
+    const actualBody = emailBody || emailTemplate;
+
+    if (!userId || !actualBody) {
+      console.error("[templates] Missing required fields:", { userId: !!userId, body: !!actualBody });
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
+
+    // Log what we received for debugging
+    console.log(`[templates] Creating run with subject: ${subject || "Research Collaboration Opportunity"}`);
 
     // Create the run document (no longer storing userId in the document since it's in the path)
     const runDoc = {
@@ -91,7 +98,7 @@ export async function POST(request: Request) {
       candidateName: candidateName || "",
       candidateEmail: candidateEmail || "",
       subject: subject || "Research Collaboration Opportunity",
-      body: emailTemplate,
+      body: actualBody,
       summary: summary || "",
       professorName: professorName || "",
       professorTitle: professorTitle || "",

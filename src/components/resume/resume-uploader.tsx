@@ -26,6 +26,7 @@ type ResumeUploaderProps = {
     url: string;
     emailDraft?: string | null;
     subject?: string;
+    body?: string;
     professorName?: string;
     professorTitle?: string;
     professorResearch?: string;
@@ -152,6 +153,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
           name: info.name || cachedResume.name,
           email: info.email || cachedResume.email,
           emailDraft: info.body || info.emailTemplate,
+          subject: info.subject,
+          body: info.body,
           summary: cachedResume.resumeText.substring(0, 200),
           professorName: info.professorName,
           professorTitle: info.professorTitle,
@@ -308,6 +311,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               name: info.name,
               email: info.email,
               emailDraft: info.body || info.emailTemplate,
+              subject: info.subject,
+              body: info.body,
               summary: text.substring(0, 200),
               professorName: info.professorName,
               professorTitle: info.professorTitle,

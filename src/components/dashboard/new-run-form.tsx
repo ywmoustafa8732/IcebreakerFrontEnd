@@ -16,6 +16,7 @@ type Candidate = {
   url?: string;
   emailDraft?: string | null;
   subject?: string;
+  body?: string;
   professorName?: string;
   professorTitle?: string;
   professorResearch?: string;
@@ -66,6 +67,7 @@ export function NewRunForm() {
           candidateName: candidate.name,
           candidateEmail: candidate.email,
           emailTemplate: candidate.emailDraft,
+          body: candidate.body || candidate.emailDraft,
           subject: candidate.subject,
           summary: candidate.summary,
           professorName: candidate.professorName,
