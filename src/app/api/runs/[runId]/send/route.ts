@@ -105,15 +105,46 @@ export async function POST(
     console.log(`[runs/${runId}/send] Using subject from runData.subject: ${runData.subject}`);
     console.log(`[runs/${runId}/send] Final email subject: ${emailSubject}`);
 
-    // Create email in RFC 2822 format with proper MIME headers
+    // Convert plain text to HTML format
+    // Split by double line breaks (paragraphs) and wrap each in <p> tags
+    const htmlBody = emailBody
+      .split(/\n\n+/)
+      .map(paragraph => {
+        // Handle line breaks within paragraphs (e.g., signature blocks)
+        const lines = paragraph.split(/\n/).map(line => line.trim()).filter(Boolean);
+        if (lines.length > 1) {
+          // Multiple lines in paragraph - join with <br/>
+          return `<p>${lines.join('<br/>')}</p>`;
+        }
+        return `<p>${paragraph.trim()}</p>`;
+      })
+      .join('\n');
+
+    console.log(`[runs/${runId}/send] Converted to HTML format`);
+
+    // Create multipart email with both plain text and HTML (better for spam filters)
+    const boundary = "----=_Part_" + Date.now();
+    
     const emailLines = [
       `From: ${senderEmail}`,
       `To: ${runData.professorEmail}`,
       `Subject: ${emailSubject}`,
-      `Content-Type: text/plain; charset="UTF-8"`,
       `MIME-Version: 1.0`,
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
       "",
-      emailBody
+      `--${boundary}`,
+      `Content-Type: text/plain; charset="UTF-8"`,
+      `Content-Transfer-Encoding: 7bit`,
+      "",
+      emailBody,
+      "",
+      `--${boundary}`,
+      `Content-Type: text/html; charset="UTF-8"`,
+      `Content-Transfer-Encoding: 7bit`,
+      "",
+      htmlBody,
+      "",
+      `--${boundary}--`
     ];
     
     const email = emailLines.join("\r\n");
