@@ -1,9 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,15 +22,7 @@ const benefits = [
 ];
 
 export default function IntroPage() {
-  const router = useRouter();
   const { user, loading } = useFirebaseUser();
-
-  // Redirect authenticated users to /new
-  useEffect(() => {
-    if (!loading && user) {
-      router.replace("/new");
-    }
-  }, [user, loading, router]);
 
   // Show loading state while checking auth
   if (loading) {
@@ -44,11 +33,7 @@ export default function IntroPage() {
     );
   }
 
-  // Only show landing page if not authenticated
-  if (user) {
-    return null; // Will redirect
-  }
-
+  // Show landing page regardless of auth status (anyone can view it)
   return (
     <div className="flex min-h-screen flex-col bg-gradient-to-br from-background via-background/60 to-muted/40">
       <header className="border-b">
@@ -57,9 +42,15 @@ export default function IntroPage() {
             <span className="rounded bg-primary px-2 py-1 text-primary-foreground">Ice</span>
             <span>Breaker</span>
           </div>
-          <Button asChild variant="outline">
-            <Link href="/sign-in">Sign in</Link>
-          </Button>
+          {user ? (
+            <Button asChild variant="outline">
+              <Link href="/new">Go to App</Link>
+            </Button>
+          ) : (
+            <Button asChild variant="outline">
+              <Link href="/sign-in">Sign in</Link>
+            </Button>
+          )}
         </div>
       </header>
 
@@ -76,9 +67,15 @@ export default function IntroPage() {
               Ice Breaker pairs Firebase, Google, and OpenAI APIs to help academic programs discover, qualify, and engage candidates responsibly.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <Button size="lg" asChild>
-                <Link href="/sign-in">Get started</Link>
-              </Button>
+              {user ? (
+                <Button size="lg" asChild>
+                  <Link href="/new">Go to App</Link>
+                </Button>
+              ) : (
+                <Button size="lg" asChild>
+                  <Link href="/sign-in">Get started</Link>
+                </Button>
+              )}
               <Button size="lg" variant="outline" asChild>
                 <Link href="#features">Explore features</Link>
               </Button>
