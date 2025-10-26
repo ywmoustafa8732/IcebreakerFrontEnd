@@ -28,7 +28,7 @@ export default function SignInPage() {
         body: JSON.stringify({ idToken: await credential.user.getIdToken() })
       });
 
-      router.replace("/dashboard");
+      router.replace("/new");
     } catch (err) {
       console.error("Sign-in failed", err);
       setError("We couldn’t sign you in. Please try again.");
