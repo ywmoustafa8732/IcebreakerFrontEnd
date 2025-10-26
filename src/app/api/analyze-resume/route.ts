@@ -23,7 +23,8 @@ async function searchForProfessors(
   userId: string,
   anthropic: Anthropic,
   institution?: string,
-  manualProfessorName?: string
+  manualProfessorName?: string,
+  startIndex: number = 1
 ): Promise<{ name: string; title: string; research: string; url: string; email?: string }> {
   const googleApiKey = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
   const searchEngineId = process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
@@ -78,6 +79,7 @@ async function searchForProfessors(
     searchUrl.searchParams.set("cx", searchEngineId);
     searchUrl.searchParams.set("q", searchQuery);
     searchUrl.searchParams.set("num", "10"); // Get top 10 results
+    searchUrl.searchParams.set("start", startIndex.toString()); // Pagination support
     
     const response = await fetch(searchUrl.toString());
     
@@ -415,13 +417,62 @@ ${body.resumeText}`;
       }, { status: 400 });
     }
     
-    const professorInfo = await searchForProfessors(
-      userInfo.researchInterests, 
-      body.userId, 
-      anthropic,
-      body.institution,
-      body.professorName
-    );
+    // Retry logic: Try up to 3 times to find a suitable professor
+    let professorInfo;
+    let lastError: Error | null = null;
+    const maxRetries = 3;
+    
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        console.log(`[analyze-resume] Search attempt ${attempt}/${maxRetries}`);
+        // Use pagination: attempt 1 gets results 1-10, attempt 2 gets 11-20, attempt 3 gets 21-30
+        const startIndex = (attempt - 1) * 10 + 1;
+        professorInfo = await searchForProfessors(
+          userInfo.researchInterests, 
+          body.userId, 
+          anthropic,
+          body.institution,
+          body.professorName,
+          startIndex
+        );
+        // Success! Break out of retry loop
+        break;
+      } catch (error) {
+        lastError = error as Error;
+        console.error(`[analyze-resume] Attempt ${attempt} failed:`, (error as Error).message);
+        
+        // Don't retry for manual professor search or if it's the last attempt
+        if (body.professorName || attempt === maxRetries) {
+          break;
+        }
+        
+        // For institution mismatch or already contacted professor, retry with next page
+        console.log(`[analyze-resume] Retrying search with next page of results (attempt ${attempt + 1}/${maxRetries})...`);
+        // Small delay before retry
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+    
+    // If all attempts failed, return error
+    if (!professorInfo && lastError) {
+      const errorMessage = lastError.message.includes("institution") 
+        ? `Unable to find a professor from ${body.institution} after ${maxRetries} attempts. Please try a different institution or search without specifying one.`
+        : lastError.message.includes("already contacted")
+        ? `All matching professors have already been contacted. Try searching for a specific professor or expanding your research interests.`
+        : `Unable to find a suitable professor: ${lastError.message}`;
+      
+      return NextResponse.json({ 
+        error: "Professor search failed", 
+        details: errorMessage 
+      }, { status: 400 });
+    }
+    
+    if (!professorInfo) {
+      return NextResponse.json({ 
+        error: "Professor search failed", 
+        details: "Unable to find a suitable professor after multiple attempts." 
+      }, { status: 400 });
+    }
 
     // Step 2.5: If email not found, do a dedicated email search
     if (!professorInfo.email) {
