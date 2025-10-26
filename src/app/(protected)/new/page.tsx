@@ -10,7 +10,7 @@ export default function NewRunPage() {
       <div className="space-y-6">
         <PageHeader
           title="New Run"
-          description="Upload candidate résumés, configure outreach templates, and stage drafts for approval."
+          description="Upload candidate resumes, configure outreach templates, and stage drafts for approval."
         />
         <NewRunForm />
       </div>

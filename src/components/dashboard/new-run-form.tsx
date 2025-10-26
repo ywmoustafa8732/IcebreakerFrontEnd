@@ -139,7 +139,7 @@ export function NewRunForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Candidate résumé</CardTitle>
+          <CardTitle>Candidate resume</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
           <ResumeUploader onParsed={(data) => setCandidate(data)} />

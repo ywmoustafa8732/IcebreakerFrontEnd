@@ -217,7 +217,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
     const file = fileInputRef.current?.files?.[0];
 
     if (!file) {
-      toast({ title: "No file selected", description: "Choose a résumé to upload.", variant: "destructive" });
+      toast({ title: "No file selected", description: "Choose a resume to upload.", variant: "destructive" });
       return;
     }
 
@@ -233,7 +233,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
     if (!user) {
       toast({
         title: "Sign in required",
-        description: "You need to be signed in before uploading a résumé.",
+        description: "You need to be signed in before uploading a resume.",
         variant: "destructive"
       });
       return;
@@ -384,7 +384,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
       console.error("Failed to upload resume", error);
       toast({
         title: "Upload failed",
-        description: error instanceof Error ? error.message : "Something went wrong while uploading the résumé.",
+        description: error instanceof Error ? error.message : "Something went wrong while uploading the resume.",
         variant: "destructive"
       });
     } finally {
@@ -511,7 +511,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         <div className="flex flex-col gap-2">
           <Input ref={fileInputRef} type="file" accept={ACCEPTED_FILES.join(",")} disabled={uploading || authLoading || extracting || analyzingWithClaude} />
           <Button type="button" disabled={uploading || authLoading || extracting || analyzingWithClaude} onClick={handleUpload}>
-            {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithClaude ? "Analyzing with AI…" : "Upload résumé"}
+            {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithClaude ? "Analyzing with AI…" : "Upload resume"}
           </Button>
         </div>
       )}

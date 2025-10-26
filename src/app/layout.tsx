@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "IceBreaker | Academic Outreach Automation",
   description:
-    "Automate academic outreach with AI-assisted résumé parsing, Gmail approvals, and rate-limited email sending.",
+    "Automate academic outreach with AI-assisted resume parsing, Gmail approvals, and rate-limited email sending.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
   openGraph: {
     title: "IceBreaker",

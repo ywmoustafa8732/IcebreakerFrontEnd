@@ -9,7 +9,7 @@ import { useFirebaseUser } from "@/providers/firebase-user-provider";
 const benefits = [
   {
     title: "AI-Powered Outreach",
-    description: "Parse résumés with OpenAI and craft tailored outreach emails in minutes."
+    description: "Parse resumes with OpenAI and craft tailored outreach emails in minutes."
   },
   {
     title: "Google Workspace Integration",
