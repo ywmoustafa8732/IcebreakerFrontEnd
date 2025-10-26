@@ -170,9 +170,6 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
             <div>
               <span className="font-semibold text-lg">{run.professorName}</span>
             </div>
-            <div className="text-sm text-muted-foreground">
-              {run.professorTitle}
-            </div>
             <div className="text-sm">
               <span className="font-medium">Research Focus:</span> {run.professorResearch}
             </div>
