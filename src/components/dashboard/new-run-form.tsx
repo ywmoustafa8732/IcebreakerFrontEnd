@@ -20,6 +20,8 @@ type Candidate = {
   professorName?: string;
   professorTitle?: string;
   professorResearch?: string;
+  professorEmail?: string;
+  professorUrl?: string;
 };
 
 export function NewRunForm() {
@@ -70,7 +72,9 @@ export function NewRunForm() {
           summary: candidate.summary,
           professorName: candidate.professorName,
           professorTitle: candidate.professorTitle,
-          professorResearch: candidate.professorResearch
+          professorResearch: candidate.professorResearch,
+          professorEmail: candidate.professorEmail,
+          professorUrl: candidate.professorUrl
         })
       });
 

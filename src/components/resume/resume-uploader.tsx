@@ -29,6 +29,8 @@ type ResumeUploaderProps = {
     professorName?: string;
     professorTitle?: string;
     professorResearch?: string;
+    professorEmail?: string;
+    professorUrl?: string;
   }) => void;
 };
 
@@ -39,6 +41,8 @@ type ResumeInfo = {
   professorName?: string;
   professorTitle?: string;
   professorResearch?: string;
+  professorEmail?: string;
+  professorUrl?: string;
 };
 
 export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
@@ -54,6 +58,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   const [showUploadNew, setShowUploadNew] = useState(false);
   const [cacheChecked, setCacheChecked] = useState(false);
   const [targetInstitution, setTargetInstitution] = useState<string>("");
+  const [professorName, setProfessorName] = useState<string>("");
   const { toast } = useToast();
   const { user, loading: authLoading } = useFirebaseUser();
 
@@ -125,7 +130,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         body: JSON.stringify({ 
           resumeText: cachedResume.resumeText,
           userId: user?.uid,
-          institution: targetInstitution || undefined
+          institution: targetInstitution || undefined,
+          professorName: professorName || undefined
         })
       });
 
@@ -147,7 +153,9 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
           summary: cachedResume.resumeText.substring(0, 200),
           professorName: info.professorName,
           professorTitle: info.professorTitle,
-          professorResearch: info.professorResearch
+          professorResearch: info.professorResearch,
+          professorEmail: info.professorEmail,
+          professorUrl: info.professorUrl
         });
 
         // Update last used timestamp
@@ -278,7 +286,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
             body: JSON.stringify({ 
               resumeText: text,
               userId: user.uid,
-              institution: targetInstitution || undefined
+              institution: targetInstitution || undefined,
+              professorName: professorName || undefined
             })
           });
 
@@ -300,7 +309,9 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               summary: text.substring(0, 200),
               professorName: info.professorName,
               professorTitle: info.professorTitle,
-              professorResearch: info.professorResearch
+              professorResearch: info.professorResearch,
+              professorEmail: info.professorEmail,
+              professorUrl: info.professorUrl
             });
 
             // Save resume to cache
@@ -382,24 +393,44 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         </div>
       )}
 
-      {/* Target Institution Input */}
+      {/* Target Institution and Professor Search */}
       {!resumeInfo && (cachedResume || showUploadNew || (!cachedResume && !loadingCache && cacheChecked)) && (
-        <div className="rounded-md border border-purple-200 bg-purple-50 p-4">
-          <label htmlFor="institution" className="block text-sm font-semibold text-purple-900 mb-2">
-            🎓 Target Institution (Optional)
-          </label>
-          <Input
-            id="institution"
-            type="text"
-            placeholder="e.g., Stanford University, MIT, UC Berkeley"
-            value={targetInstitution}
-            onChange={(e) => setTargetInstitution(e.target.value)}
-            className="bg-white"
-            disabled={uploading || extracting || analyzingWithClaude}
-          />
-          <p className="text-xs text-purple-700 mt-2">
-            Specify a university to find professors from that institution. Leave blank to search broadly.
-          </p>
+        <div className="rounded-md border border-purple-200 bg-purple-50 p-4 space-y-3">
+          <div>
+            <label htmlFor="institution" className="block text-sm font-semibold text-purple-900 mb-2">
+              🎓 Target Institution (Optional)
+            </label>
+            <Input
+              id="institution"
+              type="text"
+              placeholder="e.g., Stanford University, MIT, UC Berkeley"
+              value={targetInstitution}
+              onChange={(e) => setTargetInstitution(e.target.value)}
+              className="bg-white"
+              disabled={uploading || extracting || analyzingWithClaude}
+            />
+            <p className="text-xs text-purple-700 mt-2">
+              Specify a university to find professors from that institution.
+            </p>
+          </div>
+          
+          <div>
+            <label htmlFor="professorName" className="block text-sm font-semibold text-purple-900 mb-2">
+              👤 Search for Specific Professor (Optional)
+            </label>
+            <Input
+              id="professorName"
+              type="text"
+              placeholder="e.g., John Smith, Jane Doe"
+              value={professorName}
+              onChange={(e) => setProfessorName(e.target.value)}
+              className="bg-white"
+              disabled={uploading || extracting || analyzingWithClaude}
+            />
+            <p className="text-xs text-purple-700 mt-2">
+              Enter a professor's name to search specifically for them. Leave blank for AI to find relevant professors based on your resume.
+            </p>
+          </div>
         </div>
       )}
 

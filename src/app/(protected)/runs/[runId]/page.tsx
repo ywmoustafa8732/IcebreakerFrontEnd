@@ -28,6 +28,8 @@ type RunData = {
   professorName: string;
   professorTitle: string;
   professorResearch: string;
+  professorEmail?: string;
+  professorUrl?: string;
   timestamp: string;
   status: string;
 };
@@ -164,7 +166,7 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
           <CardHeader>
             <CardTitle>Target Professor</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-3">
             <div>
               <span className="font-semibold text-lg">{run.professorName}</span>
             </div>
@@ -174,6 +176,33 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
             <div className="text-sm">
               <span className="font-medium">Research Focus:</span> {run.professorResearch}
             </div>
+            {run.professorEmail && (
+              <div className="text-sm">
+                <span className="font-medium">Email:</span>{" "}
+                <a 
+                  href={`mailto:${run.professorEmail}`}
+                  className="text-blue-600 hover:text-blue-800 underline"
+                >
+                  {run.professorEmail}
+                </a>
+              </div>
+            )}
+            {run.professorUrl && (
+              <div className="text-sm">
+                <span className="font-medium">Profile:</span>{" "}
+                <a 
+                  href={run.professorUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-600 hover:text-blue-800 underline inline-flex items-center gap-1"
+                >
+                  View Faculty Page
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </div>
+            )}
           </CardContent>
         </Card>
 

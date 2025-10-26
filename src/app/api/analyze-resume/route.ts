@@ -12,14 +12,17 @@ type ResumeInfo = {
   professorName?: string;
   professorTitle?: string;
   professorResearch?: string;
+  professorEmail?: string;
+  professorUrl?: string;
 };
 
 async function searchForProfessors(
   researchInterests: string, 
   userId: string,
   anthropic: Anthropic,
-  institution?: string
-): Promise<{ name: string; title: string; research: string; url: string }> {
+  institution?: string,
+  manualProfessorName?: string
+): Promise<{ name: string; title: string; research: string; url: string; email?: string }> {
   const googleApiKey = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY;
   const searchEngineId = process.env.GOOGLE_CUSTOM_SEARCH_ENGINE_ID;
   
@@ -46,13 +49,25 @@ async function searchForProfessors(
     
     console.log("[analyze-resume] Previously used professors:", Array.from(usedProfessorNames));
     
-    // Build search query based on research interests and optional institution
-    let searchQuery = `${researchInterests} professor university faculty computer science`;
-    if (institution) {
-      searchQuery = `${researchInterests} professor ${institution} faculty computer science`;
-      console.log("[analyze-resume] Searching Google for professors at", institution, ":", searchQuery);
+    // Build search query based on manual search, research interests, and optional institution
+    let searchQuery: string;
+    if (manualProfessorName) {
+      // Manual search for specific professor
+      if (institution) {
+        searchQuery = `${manualProfessorName} professor ${institution} faculty email contact`;
+      } else {
+        searchQuery = `${manualProfessorName} professor university faculty email contact`;
+      }
+      console.log("[analyze-resume] Manual search for professor:", manualProfessorName, "Query:", searchQuery);
     } else {
-      console.log("[analyze-resume] Searching Google for professors:", searchQuery);
+      // Auto search based on research interests
+      if (institution) {
+        searchQuery = `${researchInterests} professor ${institution} faculty computer science`;
+        console.log("[analyze-resume] Searching Google for professors at", institution, ":", searchQuery);
+      } else {
+        searchQuery = `${researchInterests} professor university faculty computer science`;
+        console.log("[analyze-resume] Searching Google for professors:", searchQuery);
+      }
     }
     
     // Call Google Custom Search API
@@ -93,23 +108,30 @@ Snippet: ${item.snippet}
       ? `\nIMPORTANT: The professor MUST be from ${institution}. Only select professors affiliated with this institution.`
       : "";
     
+    const manualSearchInstructions = manualProfessorName
+      ? `\nMANUAL SEARCH: You are specifically looking for Professor ${manualProfessorName}. Extract their details from the search results.`
+      : "";
+    
     const parsePrompt = `You are analyzing Google search results for professors. Extract information about ONE REAL professor from these search results.
 
-Research interests to match: ${researchInterests}${institutionInstructions}
+${manualProfessorName ? `Target professor: ${manualProfessorName}` : `Research interests to match: ${researchInterests}`}${institutionInstructions}${manualSearchInstructions}
 
 CRITICAL INSTRUCTIONS:
 1. Find a REAL professor's name from the search results
 2. Look for faculty pages, university profiles, LinkedIn, or research lab pages
-3. AVOID these professors (already contacted): ${Array.from(usedProfessorNames).join(", ")}
-4. Extract their ACTUAL name, university, and research area${institution ? `\n5. ONLY select professors from ${institution}` : ""}
-6. Return ONLY valid JSON - no additional text
+3. ${manualProfessorName ? `Focus on finding ${manualProfessorName}` : `AVOID these professors (already contacted): ${Array.from(usedProfessorNames).join(", ")}`}
+4. Extract their ACTUAL name, university, research area, AND email address if available
+5. ${institution ? `ONLY select professors from ${institution}` : "Extract university affiliation"}
+6. Look for email addresses in the page snippets (usually in format: name@university.edu)
+7. Return ONLY valid JSON - no additional text
 
 Required JSON format:
 {
   "name": "Dr. FirstName LastName or Professor FirstName LastName",
   "title": "Academic Title, University Name",
-  "research": "Brief research focus related to ${researchInterests}",
-  "url": "Faculty page URL"
+  "research": "Brief research focus${manualProfessorName ? "" : ` related to ${researchInterests}`}",
+  "url": "Faculty page URL",
+  "email": "professor@university.edu (if found, otherwise leave empty string)"
 }
 
 Search Results:
@@ -132,21 +154,32 @@ ${searchResultsText}`;
       throw new Error("Could not extract JSON from Claude response");
     }
     
-    const professorData = JSON.parse(parseJson) as { name: string; title: string; research: string; url: string };
+    const professorData = JSON.parse(parseJson) as { 
+      name: string; 
+      title: string; 
+      research: string; 
+      url: string;
+      email?: string;
+    };
     
     // Validate the data
     if (!professorData.name || !professorData.title) {
       throw new Error("Missing required professor information");
     }
     
-    // Check if this professor was already used
-    if (usedProfessorNames.has(professorData.name)) {
+    // Check if this professor was already used (skip check for manual search)
+    if (!manualProfessorName && usedProfessorNames.has(professorData.name)) {
       console.warn("[analyze-resume] Professor already used, trying again...");
       // Note: In production, you might want to retry with different search terms
       throw new Error("Professor already contacted");
     }
     
-    console.log("[analyze-resume] ✅ Found new professor:", professorData.name);
+    console.log("[analyze-resume] ✅ Found professor:", professorData.name);
+    if (professorData.email) {
+      console.log("[analyze-resume] ✉️ Professor email:", professorData.email);
+    } else {
+      console.log("[analyze-resume] ⚠️ No email found for professor");
+    }
     return professorData;
   } catch (error) {
     console.error("[analyze-resume] Search error:", error);
@@ -157,6 +190,7 @@ ${searchResultsText}`;
 type AnalyzeResumeRequestBody = AnalyzeResumeBody & {
   userId?: string;
   institution?: string;
+  professorName?: string;  // For manual professor search
 };
 
 export async function POST(request: Request) {
@@ -239,7 +273,8 @@ ${body.resumeText}`;
       userInfo.researchInterests, 
       body.userId, 
       anthropic,
-      body.institution
+      body.institution,
+      body.professorName
     );
 
     // Step 3: Generate personalized email TO THE PROFESSOR
@@ -280,6 +315,8 @@ Return ONLY valid JSON with these fields:
 - professorName ("${professorInfo.name}")
 - professorTitle ("${professorInfo.title}")
 - professorResearch ("${professorInfo.research}")
+- professorEmail ("${professorInfo.email || ""}")
+- professorUrl ("${professorInfo.url}")
 
 Resume text:
 ${body.resumeText}`;
@@ -306,11 +343,21 @@ ${body.resumeText}`;
 
     const parsed = JSON.parse(jsonMatch[0]) as ResumeInfo;
     
+    // Ensure professor email and URL are included from the search results
+    if (!parsed.professorEmail && professorInfo.email) {
+      parsed.professorEmail = professorInfo.email;
+    }
+    if (!parsed.professorUrl) {
+      parsed.professorUrl = professorInfo.url;
+    }
+    
     console.log("[analyze-resume] ✅ Generated personalized email to professor:", parsed.professorName);
     console.log("[analyze-resume] Professor details:", {
       name: parsed.professorName,
       title: parsed.professorTitle,
-      research: parsed.professorResearch
+      research: parsed.professorResearch,
+      email: parsed.professorEmail || "(not found)",
+      url: parsed.professorUrl
     });
 
     return NextResponse.json({ success: true, info: parsed });

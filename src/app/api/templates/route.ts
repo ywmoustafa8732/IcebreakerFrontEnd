@@ -65,7 +65,20 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { userId, runName, candidateName, candidateEmail, emailTemplate, subject, summary, professorName, professorTitle, professorResearch } = body;
+    const { 
+      userId, 
+      runName, 
+      candidateName, 
+      candidateEmail, 
+      emailTemplate, 
+      subject, 
+      summary, 
+      professorName, 
+      professorTitle, 
+      professorResearch,
+      professorEmail,
+      professorUrl
+    } = body;
 
     if (!userId || !emailTemplate) {
       console.error("[templates] Missing required fields:", { userId: !!userId, emailTemplate: !!emailTemplate });
@@ -83,6 +96,8 @@ export async function POST(request: Request) {
       professorName: professorName || "",
       professorTitle: professorTitle || "",
       professorResearch: professorResearch || "",
+      professorEmail: professorEmail || "",
+      professorUrl: professorUrl || "",
       timestamp: new Date().toISOString(),
       status: "draft"
     };

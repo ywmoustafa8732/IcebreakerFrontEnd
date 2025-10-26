@@ -10,6 +10,8 @@ export type GeneratedTemplate = {
   professorName?: string;
   professorTitle?: string;
   professorResearch?: string;
+  professorEmail?: string;
+  professorUrl?: string;
   timestamp: string;
   status?: string;
 };
