@@ -1,7 +1,7 @@
 import type { FirebaseApp } from "firebase/app";
 import { getApp, getApps, initializeApp } from "firebase/app";
 import type { Auth } from "firebase/auth";
-import { connectAuthEmulator, getAuth } from "firebase/auth";
+import { browserLocalPersistence, connectAuthEmulator, getAuth, setPersistence } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import type { FirebaseStorage } from "firebase/storage";
@@ -83,6 +83,11 @@ function getFirebaseServices() {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const storage = getStorage(app);
+
+  // Set auth persistence to local (persists across browser sessions)
+  setPersistence(auth, browserLocalPersistence).catch((error) => {
+    console.error("Failed to set auth persistence:", error);
+  });
 
   linkEmulators(auth, db, storage);
 

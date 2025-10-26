@@ -1,9 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
 const benefits = [
   {
@@ -21,6 +25,30 @@ const benefits = [
 ];
 
 export default function IntroPage() {
+  const router = useRouter();
+  const { user, loading } = useFirebaseUser();
+
+  // Redirect authenticated users to /new
+  useEffect(() => {
+    if (!loading && user) {
+      router.replace("/new");
+    }
+  }, [user, loading, router]);
+
+  // Show loading state while checking auth
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
+
+  // Only show landing page if not authenticated
+  if (user) {
+    return null; // Will redirect
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-gradient-to-br from-background via-background/60 to-muted/40">
       <header className="border-b">

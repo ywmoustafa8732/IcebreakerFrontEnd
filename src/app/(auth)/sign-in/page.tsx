@@ -1,17 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { getFirebaseAuth } from "@/lib/firebase-client";
+import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
 export default function SignInPage() {
   const router = useRouter();
+  const { user, loading: authLoading } = useFirebaseUser();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace("/new");
+    }
+  }, [user, authLoading, router]);
+
+  // Show loading while checking auth state
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
+
+  // Don't render sign-in form if already authenticated
+  if (user) {
+    return null; // Will redirect
+  }
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
