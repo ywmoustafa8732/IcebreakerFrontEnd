@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { AppShell } from "@/components/core/app-shell";
@@ -26,7 +25,7 @@ export default function DashboardPage() {
   const { user } = useFirebaseUser();
   
   // Fetch all runs for the user
-  const { data: runs = [], isLoading } = useQuery<Run[]>({
+  const { data, isLoading } = useQuery<Run[]>({
     queryKey: ["templates", user?.uid],
     queryFn: async () => {
       if (!user?.uid) return [];
@@ -36,6 +35,9 @@ export default function DashboardPage() {
     },
     enabled: !!user?.uid,
   });
+
+  // Ensure runs is always an array
+  const runs = Array.isArray(data) ? data : [];
 
   // Calculate statistics
   const pendingApprovals = runs.filter(run => run.status === "draft" || run.status === "approved").length;
