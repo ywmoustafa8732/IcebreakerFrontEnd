@@ -395,17 +395,21 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   return (
     <div className="flex flex-col gap-4">
       {loadingCache && (
-        <div className="rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-          Loading your previous resume...
+        <div className="rounded-lg border border-blue-500/30 bg-gradient-to-br from-blue-500/10 to-purple-500/10 backdrop-blur-sm p-6 text-sm">
+          <div className="flex items-center gap-3 text-blue-400">
+            <div className="animate-spin h-5 w-5 border-2 border-blue-400 border-t-transparent rounded-full"></div>
+            Loading your previous resume...
+          </div>
         </div>
       )}
 
       {/* Target Institution and Professor Search */}
       {!resumeInfo && (cachedResume || showUploadNew || (!cachedResume && !loadingCache && cacheChecked)) && (
-        <div className="rounded-md border border-purple-200 bg-purple-50 p-4 space-y-3">
-          <div>
-            <label htmlFor="institution" className="block text-sm font-semibold text-purple-900 mb-2">
-              🎓 Target Institution (Optional)
+        <div className="rounded-lg border border-purple-500/30 bg-gradient-to-br from-purple-500/10 to-blue-500/10 backdrop-blur-sm p-6 space-y-4 hover:border-purple-500/50 transition-all">
+          <div className="space-y-2">
+            <label htmlFor="institution" className="flex items-center gap-2 text-sm font-semibold text-purple-400">
+              <span className="text-lg">🎓</span>
+              Target Institution (Optional)
             </label>
             <Input
               id="institution"
@@ -413,17 +417,18 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               placeholder="e.g., Stanford University, MIT, UC Berkeley"
               value={targetInstitution}
               onChange={(e) => setTargetInstitution(e.target.value)}
-              className="bg-white"
+              className="bg-black/50 border-purple-500/30 text-white placeholder:text-gray-500 focus:border-purple-500 focus:ring-purple-500/50"
               disabled={uploading || extracting || analyzingWithClaude}
             />
-            <p className="text-xs text-purple-700 mt-2">
+            <p className="text-xs text-purple-300/80">
               Specify a university to find professors from that institution.
             </p>
           </div>
           
-          <div>
-            <label htmlFor="professorName" className="block text-sm font-semibold text-purple-900 mb-2">
-              👤 Search for Specific Professor (Optional)
+          <div className="space-y-2">
+            <label htmlFor="professorName" className="flex items-center gap-2 text-sm font-semibold text-blue-400">
+              <span className="text-lg">👤</span>
+              Search for Specific Professor (Optional)
             </label>
             <Input
               id="professorName"
@@ -431,10 +436,10 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               placeholder="e.g., John Smith, Jane Doe"
               value={professorName}
               onChange={(e) => setProfessorName(e.target.value)}
-              className="bg-white"
+              className="bg-black/50 border-blue-500/30 text-white placeholder:text-gray-500 focus:border-blue-500 focus:ring-blue-500/50"
               disabled={uploading || extracting || analyzingWithClaude}
             />
-            <p className="text-xs text-purple-700 mt-2">
+            <p className="text-xs text-blue-300/80">
               Enter a professor's name to search specifically for them. Leave blank for AI to find relevant professors based on your resume.
             </p>
           </div>
@@ -443,37 +448,41 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
       {/* Always show cached resume info if it exists */}
       {cachedResume && !showUploadNew && (
-        <div className="rounded-md border border-green-200 bg-green-50 p-4">
-          <div className="flex items-start justify-between mb-2">
-            <h3 className="text-sm font-semibold text-green-900">✓ Previous Resume Found</h3>
+        <div className="rounded-lg border border-green-500/30 bg-gradient-to-br from-green-500/10 to-blue-500/10 backdrop-blur-sm p-6 glow-blue">
+          <div className="flex items-start justify-between mb-3">
+            <h3 className="text-sm font-semibold text-green-400 flex items-center gap-2">
+              <span className="text-lg">✓</span>
+              Previous Resume Found
+            </h3>
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-6 text-xs"
+              className="h-7 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
               onClick={loadCachedResume}
               disabled={loadingCache}
             >
               🔄 Refresh
             </Button>
           </div>
-          <p className="text-sm text-green-800 mb-3">
+          <p className="text-sm text-white mb-2">
             <strong>{cachedResume.name || "Previous resume"}</strong>
-            {cachedResume.email && ` (${cachedResume.email})`}
+            {cachedResume.email && <span className="text-gray-400"> ({cachedResume.email})</span>}
           </p>
-          <p className="text-xs text-green-700 mb-3">
-            Uploaded: {new Date(cachedResume.uploadedAt).toLocaleDateString()}
+          <p className="text-xs text-gray-400 mb-2">
+            <span className="text-yellow-400">📅</span> Uploaded: {new Date(cachedResume.uploadedAt).toLocaleDateString()}
           </p>
-          <p className="text-xs text-green-700 mb-3">
-            File: {cachedResume.fileName || "resume.pdf"}
+          <p className="text-xs text-gray-400 mb-4">
+            <span className="text-purple-400">📄</span> File: {cachedResume.fileName || "resume.pdf"}
           </p>
           {!resumeInfo && (
-            <div className="flex gap-2">
+            <div className="flex gap-3">
               <Button
                 type="button"
                 size="sm"
                 disabled={analyzingWithClaude || uploading || extracting}
                 onClick={useCachedResume}
+                className="gradient-blue-purple hover:opacity-90 text-white border-0 flex-1"
               >
                 {analyzingWithClaude ? "Generating template..." : "Use this resume"}
               </Button>
@@ -482,6 +491,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                 size="sm"
                 variant="outline"
                 onClick={() => setShowUploadNew(true)}
+                className="border-yellow-500/50 text-yellow-400 hover:bg-yellow-500/10 hover:text-yellow-300"
               >
                 Upload new resume
               </Button>
@@ -492,14 +502,16 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
       {/* Show manual check button if no cache found */}
       {!loadingCache && !cachedResume && cacheChecked && !showUploadNew && (
-        <div className="rounded-md border border-yellow-200 bg-yellow-50 p-4">
-          <p className="text-sm text-yellow-900 mb-3">
+        <div className="rounded-lg border border-yellow-500/30 bg-gradient-to-br from-yellow-500/10 to-purple-500/10 backdrop-blur-sm p-6 glow-yellow">
+          <p className="text-sm text-yellow-400 mb-4 flex items-center gap-2">
+            <span className="text-lg">📤</span>
             No previously uploaded resume found. Upload one to get started!
           </p>
           <Button
             type="button"
             size="sm"
             onClick={() => setShowUploadNew(true)}
+            className="gradient-purple-yellow hover:opacity-90 text-white border-0"
           >
             Upload Resume
           </Button>
@@ -508,9 +520,24 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
       {/* Upload section */}
       {(showUploadNew || (!cachedResume && !loadingCache)) && !resumeInfo && (
-        <div className="flex flex-col gap-2">
-          <Input ref={fileInputRef} type="file" accept={ACCEPTED_FILES.join(",")} disabled={uploading || authLoading || extracting || analyzingWithClaude} />
-          <Button type="button" disabled={uploading || authLoading || extracting || analyzingWithClaude} onClick={handleUpload}>
+        <div className="rounded-lg border border-blue-500/30 bg-gradient-to-br from-blue-500/10 to-purple-500/10 backdrop-blur-sm p-6 space-y-3">
+          <label className="block text-sm font-semibold text-blue-400 mb-2 flex items-center gap-2">
+            <span className="text-lg">📎</span>
+            Upload Resume
+          </label>
+          <Input 
+            ref={fileInputRef} 
+            type="file" 
+            accept={ACCEPTED_FILES.join(",")} 
+            disabled={uploading || authLoading || extracting || analyzingWithClaude}
+            className="bg-black/50 border-blue-500/30 text-white file:text-blue-400 file:bg-blue-500/20 file:border-0 file:rounded-md file:px-3 file:py-1 file:mr-4 hover:border-blue-500/50"
+          />
+          <Button 
+            type="button" 
+            disabled={uploading || authLoading || extracting || analyzingWithClaude} 
+            onClick={handleUpload}
+            className="w-full gradient-blue-purple hover:opacity-90 text-white border-0 glow-blue"
+          >
             {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithClaude ? "Analyzing with AI…" : "Upload resume"}
           </Button>
         </div>
@@ -518,10 +545,10 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
       {/* Show progress indicators */}
       {(uploading || extracting || analyzingWithClaude) && (
-        <div className="rounded-md border border-blue-200 bg-blue-50 p-4">
-          <div className="flex items-center gap-3">
-            <div className="animate-spin h-5 w-5 border-2 border-blue-600 border-t-transparent rounded-full"></div>
-            <div className="text-sm text-blue-900">
+        <div className="rounded-lg border border-blue-500/30 bg-gradient-to-br from-blue-500/10 to-purple-500/10 backdrop-blur-sm p-6 glow-blue">
+          <div className="flex items-center gap-4">
+            <div className="animate-spin h-6 w-6 border-3 border-blue-400 border-t-transparent rounded-full"></div>
+            <div className="text-sm text-blue-300 font-medium">
               {uploading && "📤 Uploading resume..."}
               {extracting && "📄 Extracting text from PDF..."}
               {analyzingWithClaude && "🤖 Generating personalized email template with AI..."}
@@ -532,13 +559,19 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
       {/* Success message after upload */}
       {resumeUploaded && !extracting && !analyzingWithClaude && !resumeInfo && (
-        <p className="text-sm text-green-600">✓ Resume processed successfully!</p>
+        <p className="text-sm text-green-400 flex items-center gap-2">
+          <span className="text-lg">✓</span> 
+          Resume processed successfully!
+        </p>
       )}
 
       {(resumeInfo?.subject || resumeInfo?.body || resumeInfo?.emailTemplate) && (
-        <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+        <div className="flex flex-col gap-4 rounded-lg border border-green-500/30 bg-gradient-to-br from-green-500/10 to-blue-500/10 backdrop-blur-sm p-6 glow-blue">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-blue-900">📧 Generated Email Template</h3>
+            <h3 className="text-lg font-semibold text-green-400 flex items-center gap-2">
+              <span className="text-xl">📧</span>
+              Generated Email Template
+            </h3>
             <div className="flex gap-2">
               <Button 
                 size="sm" 
@@ -550,8 +583,9 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                   navigator.clipboard.writeText(fullEmail);
                   toast({ title: "Copied!", description: "Email template copied to clipboard" });
                 }}
+                className="border-blue-500/50 text-blue-400 hover:bg-blue-500/10 hover:text-blue-300"
               >
-                Copy
+                📋 Copy
               </Button>
               <Button
                 size="sm"
@@ -561,36 +595,40 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                   setResumeUploaded(false);
                   toast({ title: "Ready for new template", description: "Generate another email template" });
                 }}
+                className="border-purple-500/50 text-purple-400 hover:bg-purple-500/10 hover:text-purple-300"
               >
-                Generate New
+                🔄 Generate New
               </Button>
             </div>
           </div>
           {resumeInfo.name && resumeInfo.email && (
-            <div className="text-xs text-blue-700 flex gap-4">
-              <span><strong>From:</strong> {resumeInfo.name}</span>
-              <span><strong>Email:</strong> {resumeInfo.email}</span>
+            <div className="text-xs text-gray-300 flex gap-4 bg-black/30 rounded-md p-3">
+              <span><strong className="text-blue-400">From:</strong> {resumeInfo.name}</span>
+              <span><strong className="text-purple-400">Email:</strong> {resumeInfo.email}</span>
             </div>
           )}
           {resumeInfo.professorName && (
-            <div className="rounded border border-green-200 bg-green-50 p-3 text-sm">
-              <div className="font-semibold text-green-900 mb-1">🎯 Targeted Recipient:</div>
-              <div className="text-green-800">
-                <div><strong>{resumeInfo.professorName}</strong></div>
-                {resumeInfo.professorTitle && <div className="text-xs">{resumeInfo.professorTitle}</div>}
+            <div className="rounded-lg border border-yellow-500/30 bg-gradient-to-br from-yellow-500/10 to-green-500/10 p-4 text-sm">
+              <div className="font-semibold text-yellow-400 mb-2 flex items-center gap-2">
+                <span className="text-lg">🎯</span>
+                Targeted Recipient
+              </div>
+              <div className="text-gray-200 space-y-1">
+                <div><strong className="text-white">{resumeInfo.professorName}</strong></div>
+                {resumeInfo.professorTitle && <div className="text-xs text-gray-400">{resumeInfo.professorTitle}</div>}
                 {resumeInfo.professorResearch && (
-                  <div className="text-xs mt-1 italic">Research: {resumeInfo.professorResearch}</div>
+                  <div className="text-xs mt-2 italic text-purple-300">Research: {resumeInfo.professorResearch}</div>
                 )}
                 {resumeInfo.subject && (
-                  <div className="mt-2 text-xs">
-                    <span className="font-medium">Subject:</span>{" "}
-                    <span className="text-green-900">{resumeInfo.subject}</span>
+                  <div className="mt-3 text-xs bg-black/30 rounded-md p-2">
+                    <span className="font-medium text-blue-400">Subject:</span>{" "}
+                    <span className="text-white">{resumeInfo.subject}</span>
                   </div>
                 )}
               </div>
             </div>
           )}
-          <div className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded bg-white p-4 text-sm leading-relaxed text-gray-800 shadow-sm">
+          <div className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg bg-black/40 border border-gray-700/50 p-5 text-sm leading-relaxed text-gray-200 shadow-inner">
             {resumeInfo.body || resumeInfo.emailTemplate}
           </div>
         </div>

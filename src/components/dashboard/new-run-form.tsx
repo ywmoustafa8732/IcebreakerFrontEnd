@@ -118,13 +118,16 @@ export function NewRunForm() {
 
   return (
     <form className="grid gap-6" onSubmit={handleSubmit}>
-      <Card>
+      <Card className="border-blue-500/30 bg-card/50 backdrop-blur-sm hover:border-blue-500/50 transition-all">
         <CardHeader>
-          <CardTitle>Run details</CardTitle>
+          <CardTitle className="text-blue-400 flex items-center gap-2">
+            <span className="text-lg">📝</span>
+            Run details
+          </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
           <div className="grid gap-2">
-            <label htmlFor="run-name" className="text-sm font-medium">
+            <label htmlFor="run-name" className="text-sm font-medium text-gray-300">
               Run name
             </label>
             <Input
@@ -132,48 +135,71 @@ export function NewRunForm() {
               placeholder="Fall 2025 Fellowship Outreach"
               value={runName}
               onChange={(event) => setRunName(event.target.value)}
+              className="bg-black/50 border-blue-500/30 text-white placeholder:text-gray-500 focus:border-blue-500 focus:ring-blue-500/50"
             />
           </div>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="border-purple-500/30 bg-card/50 backdrop-blur-sm hover:border-purple-500/50 transition-all">
         <CardHeader>
-          <CardTitle>Candidate resume</CardTitle>
+          <CardTitle className="text-purple-400 flex items-center gap-2">
+            <span className="text-lg">👤</span>
+            Candidate resume
+          </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
           <ResumeUploader onParsed={(data) => setCandidate(data)} />
           {candidate ? (
-            <div className="rounded-md border bg-muted/40 p-4 text-sm">
-              <p className="font-medium">{candidate.name}</p>
-              <p className="text-muted-foreground">{candidate.email}</p>
-              {candidate.summary ? <p className="mt-2 text-muted-foreground">{candidate.summary}</p> : null}
+            <div className="rounded-lg border border-green-500/30 bg-gradient-to-br from-green-500/5 to-blue-500/5 p-5 text-sm space-y-3">
+              <div>
+                <p className="font-semibold text-white text-base">{candidate.name}</p>
+                <p className="text-gray-400 text-xs">{candidate.email}</p>
+              </div>
+              {candidate.summary && (
+                <p className="text-gray-300 text-sm bg-black/30 rounded-md p-3">{candidate.summary}</p>
+              )}
               {candidate.subject ? (
-                <p className="mt-2 font-medium text-foreground">Subject: {candidate.subject}</p>
+                <div className="bg-black/40 rounded-md p-3">
+                  <span className="font-medium text-blue-400">Subject:</span>
+                  <span className="text-white ml-2">{candidate.subject}</span>
+                </div>
               ) : (
-                <p className="mt-2 text-muted-foreground">Waiting for template subject…</p>
+                <p className="text-gray-500 italic">Waiting for template subject…</p>
               )}
               {candidate.emailDraft ? (
                 <details className="mt-3">
-                  <summary className="cursor-pointer text-muted-foreground hover:text-foreground">View generated outreach email</summary>
-                  <div className="mt-2 whitespace-pre-wrap rounded-md border bg-background/70 p-3 text-xs">
+                  <summary className="cursor-pointer text-purple-400 hover:text-purple-300 font-medium">
+                    📧 View generated outreach email
+                  </summary>
+                  <div className="mt-3 whitespace-pre-wrap rounded-lg border border-gray-700/50 bg-black/40 p-4 text-xs text-gray-300">
                     {candidate.emailDraft}
                   </div>
                 </details>
               ) : (
-                <p className="mt-3 text-muted-foreground">Template generation in progress…</p>
+                <p className="text-gray-500 italic flex items-center gap-2">
+                  <div className="animate-spin h-4 w-4 border-2 border-purple-400 border-t-transparent rounded-full"></div>
+                  Template generation in progress…
+                </p>
               )}
             </div>
           ) : null}
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="border-yellow-500/30 bg-card/50 backdrop-blur-sm hover:border-yellow-500/50 transition-all">
         <CardHeader>
-          <CardTitle>Review and launch</CardTitle>
+          <CardTitle className="text-yellow-400 flex items-center gap-2">
+            <span className="text-lg">🚀</span>
+            Review and launch
+          </CardTitle>
         </CardHeader>
         <CardFooter className="justify-end">
-          <Button type="submit" disabled={saving}>
+          <Button 
+            type="submit" 
+            disabled={saving}
+            className="gradient-blue-purple hover:opacity-90 text-white border-0 glow-blue px-8"
+          >
             {saving ? "Saving…" : "Create run"}
           </Button>
         </CardFooter>
