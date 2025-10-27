@@ -39,11 +39,11 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-black">
       <NavBar />
       <div className="flex flex-1">
         <SideNav />
-        <main className="flex-1 bg-muted/20 p-6">{children}</main>
+        <main className="flex-1 bg-gradient-to-br from-black via-gray-900/50 to-black p-6">{children}</main>
       </div>
     </div>
   );
