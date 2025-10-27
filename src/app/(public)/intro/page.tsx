@@ -68,7 +68,7 @@ export default function IntroPage() {
               Connect with institutions faster with AI-generated insights and approvals built-in.
             </h1>
             <p className="text-balance text-gray-300 text-lg">
-              IceBreaker pairs Firebase, Google, and OpenAI APIs to help academic programs discover, qualify, and engage candidates responsibly.
+              Helping universities find exceptional minds, faster.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               {user ? (
