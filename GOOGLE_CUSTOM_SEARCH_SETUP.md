@@ -41,9 +41,8 @@ Your app now uses Google Custom Search API to find professors based on resume ke
 Add these to your `.env.local`:
 
 ```bash
-# Google Custom Search API
-GOOGLE_CUSTOM_SEARCH_API_KEY=your_api_key_here
-GOOGLE_CUSTOM_SEARCH_ENGINE_ID=your_search_engine_id_here
+GOOGLE_CUSTOM_SEARCH_API_KEY=AIzaSyCNOQ0qutFVNQsON6blwvmmDpbe8rTWY5E
+GOOGLE_CUSTOM_SEARCH_ENGINE_ID=f76d21782dbda41db
 ```
 
 ## How It Works

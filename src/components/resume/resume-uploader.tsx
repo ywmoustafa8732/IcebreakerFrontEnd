@@ -46,6 +46,8 @@ type ResumeInfo = {
   professorResearch?: string;
   professorEmail?: string;
   professorUrl?: string;
+  recipientType?: string;
+  wordCount?: number;
 };
 
 export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
@@ -60,8 +62,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   const [loadingCache, setLoadingCache] = useState(false);
   const [showUploadNew, setShowUploadNew] = useState(false);
   const [cacheChecked, setCacheChecked] = useState(false);
-  const [targetInstitution, setTargetInstitution] = useState<string>("");
-  const [professorName, setProfessorName] = useState<string>("");
+  const [targetGroup, setTargetGroup] = useState<string>("");
+  const [emailPurpose, setEmailPurpose] = useState<string>("");
   const { toast } = useToast();
   const { user, loading: authLoading } = useFirebaseUser();
 
@@ -133,8 +135,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         body: JSON.stringify({ 
           resumeText: cachedResume.resumeText,
           userId: user?.uid,
-          institution: targetInstitution || undefined,
-          professorName: professorName || undefined
+          targetGroup: targetGroup || undefined,
+          emailPurpose: emailPurpose || undefined
         })
       });
 
@@ -291,8 +293,8 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
             body: JSON.stringify({ 
               resumeText: text,
               userId: user.uid,
-              institution: targetInstitution || undefined,
-              professorName: professorName || undefined
+              targetGroup: targetGroup || undefined,
+              emailPurpose: emailPurpose || undefined
             })
           });
 
@@ -403,44 +405,44 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         </div>
       )}
 
-      {/* Target Institution and Professor Search */}
+      {/* Target Group and Email Purpose */}
       {!resumeInfo && (cachedResume || showUploadNew || (!cachedResume && !loadingCache && cacheChecked)) && (
         <div className="rounded-lg border border-purple-500/30 bg-gradient-to-br from-purple-500/10 to-blue-500/10 backdrop-blur-sm p-6 space-y-4 hover:border-purple-500/50 transition-all">
           <div className="space-y-2">
-            <label htmlFor="institution" className="flex items-center gap-2 text-sm font-semibold text-purple-400">
-              <span className="text-lg">🎓</span>
-              Target Institution (Optional)
+            <label htmlFor="targetGroup" className="flex items-center gap-2 text-sm font-semibold text-purple-400">
+              <span className="text-lg">🎯</span>
+              Who do you want to email?
             </label>
             <Input
-              id="institution"
+              id="targetGroup"
               type="text"
-              placeholder="e.g., Stanford University, MIT, UC Berkeley"
-              value={targetInstitution}
-              onChange={(e) => setTargetInstitution(e.target.value)}
+              placeholder="e.g., IB Bankers at Goldman Sachs, CS Professors at Stanford, Tech Recruiters at Meta"
+              value={targetGroup}
+              onChange={(e) => setTargetGroup(e.target.value)}
               className="bg-black/50 border-purple-500/30 text-white placeholder:text-gray-500 focus:border-purple-500 focus:ring-purple-500/50"
               disabled={uploading || extracting || analyzingWithClaude}
             />
             <p className="text-xs text-purple-300/80">
-              Specify a university to find professors from that institution.
+              Describe your target audience (e.g., investment bankers, professors, engineers, VCs)
             </p>
           </div>
           
           <div className="space-y-2">
-            <label htmlFor="professorName" className="flex items-center gap-2 text-sm font-semibold text-blue-400">
-              <span className="text-lg">👤</span>
-              Search for Specific Professor (Optional)
+            <label htmlFor="emailPurpose" className="flex items-center gap-2 text-sm font-semibold text-blue-400">
+              <span className="text-lg">✉️</span>
+              What's the purpose of your email?
             </label>
-            <Input
-              id="professorName"
-              type="text"
-              placeholder="e.g., John Smith, Jane Doe"
-              value={professorName}
-              onChange={(e) => setProfessorName(e.target.value)}
-              className="bg-black/50 border-blue-500/30 text-white placeholder:text-gray-500 focus:border-blue-500 focus:ring-blue-500/50"
+            <textarea
+              id="emailPurpose"
+              rows={3}
+              placeholder="e.g., I want to set up a coffee chat to learn about their career path, I want to express interest in research opportunities, I want to inquire about internship positions"
+              value={emailPurpose}
+              onChange={(e) => setEmailPurpose(e.target.value)}
+              className="w-full bg-black/50 border border-blue-500/30 rounded-md px-3 py-2 text-white placeholder:text-gray-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50 resize-none"
               disabled={uploading || extracting || analyzingWithClaude}
             />
             <p className="text-xs text-blue-300/80">
-              Enter a professor's name to search specifically for them. Leave blank for AI to find relevant professors based on your resume.
+              Describe what you want to achieve with this email. The AI will craft the message based on your specific goal.
             </p>
           </div>
         </div>
@@ -568,10 +570,22 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
       {(resumeInfo?.subject || resumeInfo?.body || resumeInfo?.emailTemplate) && (
         <div className="flex flex-col gap-4 rounded-lg border border-green-500/30 bg-gradient-to-br from-green-500/10 to-blue-500/10 backdrop-blur-sm p-6 glow-blue">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-green-400 flex items-center gap-2">
-              <span className="text-xl">📧</span>
-              Generated Email Template
-            </h3>
+            <div className="flex items-center gap-3">
+              <h3 className="text-lg font-semibold text-green-400 flex items-center gap-2">
+                <span className="text-xl">📧</span>
+                Generated Email Template
+              </h3>
+              {resumeInfo.recipientType && (
+                <span className="text-xs px-2 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                  {resumeInfo.recipientType.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                </span>
+              )}
+              {resumeInfo.wordCount && (
+                <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                  {resumeInfo.wordCount} words
+                </span>
+              )}
+            </div>
             <div className="flex gap-2">
               <Button 
                 size="sm" 
