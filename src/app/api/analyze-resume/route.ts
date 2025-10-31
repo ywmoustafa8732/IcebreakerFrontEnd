@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { detectRecipientType, generateTemplateGuidance } from "@/lib/email-templates";
 import { searchProfessional, searchForEmail, searchBankingProfessionals } from "@/lib/serpapi-client";
+import { findEmailWithHunter, verifyEmailWithHunter } from "@/lib/hunter-client";
+import { searchGoogleScholar, formatScholarInfoForEmail } from "@/lib/google-scholar-client";
 
 type AnalyzeResumeBody = {
   resumeText: string;
@@ -63,25 +65,41 @@ async function searchForProfessional(
     console.log("[analyze-resume] Target group:", targetGroup);
     console.log("[analyze-resume] Research interests:", researchInterests);
     
+    // Extract institution from target group or email purpose
+    const institutionFromTarget = extractInstitution(targetGroup || '');
+    const institutionFromPurpose = extractInstitution(emailPurpose || '');
+    const requiredInstitution = institutionFromTarget || institutionFromPurpose;
+    
+    if (requiredInstitution) {
+      console.log("[analyze-resume] Required institution:", requiredInstitution);
+    }
+    
+    // Build complete search query including institution
+    let completeTargetGroup = targetGroup;
+    if (requiredInstitution && targetGroup && !targetGroup.toLowerCase().includes(requiredInstitution.toLowerCase())) {
+      completeTargetGroup = `${targetGroup} at ${requiredInstitution}`;
+      console.log("[analyze-resume] Enhanced target group:", completeTargetGroup);
+    }
+    
     let searchResults;
     
     // Determine search strategy based on target group
-    if (targetGroup && (
-      targetGroup.toLowerCase().includes('bank') ||
-      targetGroup.toLowerCase().includes('finance') ||
-      targetGroup.toLowerCase().includes('investment') ||
-      targetGroup.toLowerCase().includes('ib ')
+    if (completeTargetGroup && (
+      completeTargetGroup.toLowerCase().includes('bank') ||
+      completeTargetGroup.toLowerCase().includes('finance') ||
+      completeTargetGroup.toLowerCase().includes('investment') ||
+      completeTargetGroup.toLowerCase().includes('ib ')
     )) {
       // Banking/Finance search
       console.log("[analyze-resume] Detected banking/finance target");
       searchResults = await searchBankingProfessionals({
-        targetGroup: targetGroup || '',
-        bank: extractCompanyName(targetGroup || ''),
+        targetGroup: completeTargetGroup || '',
+        bank: extractCompanyName(completeTargetGroup || ''),
       });
     } else {
       // General professional search (professors, engineers, VCs, etc.)
       searchResults = await searchProfessional({
-        targetGroup: targetGroup,
+        targetGroup: completeTargetGroup,
         researchInterests: researchInterests
       });
     }
@@ -105,7 +123,8 @@ Display Link: ${item.displayed_link || ''}
     
     const parsePrompt = `You are analyzing deep search results (from LinkedIn, company sites, university sites, etc.) to find ONE REAL professional.
 
-Target: ${targetGroup || 'professionals with expertise in ' + researchInterests}
+Target: ${completeTargetGroup || 'professionals with expertise in ' + researchInterests}
+${requiredInstitution ? `REQUIRED INSTITUTION: ${requiredInstitution} - MUST find someone who works at this specific institution!` : ''}
 Research interests/field: ${researchInterests}
 
 CRITICAL INSTRUCTIONS:
@@ -168,6 +187,16 @@ ${searchResultsText}`;
     console.log("[analyze-resume] ✅ Found professional:", professionalData.name);
     if (professionalData.email) {
       console.log("[analyze-resume] ✉️ Email found:", professionalData.email);
+    }
+    
+    // Validate institution match if required
+    if (requiredInstitution) {
+      const matches = matchesInstitution(professionalData, requiredInstitution);
+      if (!matches) {
+        console.log(`[analyze-resume] ❌ ${professionalData.name} does not work at ${requiredInstitution}, skipping...`);
+        throw new Error(`Professional not at required institution: ${requiredInstitution}`);
+      }
+      console.log(`[analyze-resume] ✅ Confirmed ${professionalData.name} works at ${requiredInstitution}`);
     }
     
     return professionalData;
@@ -269,6 +298,53 @@ function extractCompanyName(targetGroup: string): string {
   return match ? match[1].trim() : '';
 }
 
+/**
+ * Extract institution/organization from target group or email purpose
+ * Handles universities, companies, organizations
+ */
+function extractInstitution(text: string): string | null {
+  if (!text) return null;
+  
+  // Match "at [Institution]" pattern
+  const atMatch = text.match(/\bat\s+([A-Z][a-zA-Z\s&.-]+(?:University|College|Institute|School|Lab|Laboratory|Medical Center|Hospital|[A-Z]{2,}))/i);
+  if (atMatch) {
+    return atMatch[1].trim();
+  }
+  
+  // Match common university patterns
+  const universityMatch = text.match(/([A-Z][a-zA-Z\s&.-]+?)\s+(?:University|College|Institute)/i);
+  if (universityMatch) {
+    return universityMatch[0].trim();
+  }
+  
+  // Match common company patterns
+  const companyMatch = text.match(/([A-Z][a-zA-Z\s&.-]+?)\s+(?:Inc|Corp|Corporation|Company|LLC|Ltd)/i);
+  if (companyMatch) {
+    return companyMatch[0].trim();
+  }
+  
+  return null;
+}
+
+/**
+ * Check if professional's affiliation matches the required institution
+ */
+function matchesInstitution(professionalInfo: { title: string; url?: string }, requiredInstitution: string): boolean {
+  if (!requiredInstitution) return true;
+  
+  const normalizedRequired = requiredInstitution.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const titleLower = professionalInfo.title.toLowerCase();
+  const urlLower = (professionalInfo.url || '').toLowerCase();
+  
+  // Check if institution appears in title or URL
+  const inTitle = titleLower.includes(requiredInstitution.toLowerCase()) ||
+                  titleLower.replace(/[^a-z0-9]/g, '').includes(normalizedRequired);
+  const inUrl = urlLower.includes(requiredInstitution.toLowerCase()) ||
+                urlLower.replace(/[^a-z0-9]/g, '').includes(normalizedRequired);
+  
+  return inTitle || inUrl;
+}
+
 type AnalyzeResumeRequestBody = AnalyzeResumeBody & {
   userId?: string;
   targetGroup?: string;
@@ -319,12 +395,30 @@ Return ONLY valid JSON with these fields:
 Resume text:
 ${body.resumeText}`;
 
-    const extractCompletion = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 500,
-      temperature: 0.3,
-      messages: [{ role: "user", content: extractPrompt }]
-    });
+    // Retry logic for Claude API overload
+    let extractCompletion;
+    let retries = 0;
+    const maxRetries = 3;
+    
+    while (retries < maxRetries) {
+      try {
+        extractCompletion = await anthropic.messages.create({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 500,
+          temperature: 0.3,
+          messages: [{ role: "user", content: extractPrompt }]
+        });
+        break; // Success, exit loop
+      } catch (error: any) {
+        if (error.status === 529 && retries < maxRetries - 1) {
+          retries++;
+          console.log(`[analyze-resume] Claude overloaded, retry ${retries}/${maxRetries} in 2s...`);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        } else {
+          throw error; // Give up or different error
+        }
+      }
+    }
 
     const extractText = extractCompletion.content?.find((block) => block.type === "text");
     const extractTextContent = extractText && extractText.type === "text" ? extractText.text : "";
@@ -337,7 +431,7 @@ ${body.resumeText}`;
     const userInfo = JSON.parse(extractJson) as { name: string; email: string; researchInterests: string };
     console.log("[analyze-resume] User info:", userInfo);
 
-    // Step 2: Search for professionals using SerpAPI
+    // Step 2: Search for professionals using SerpAPI and keep trying until we find one with a verified email
     console.log("[analyze-resume] Step 2: Searching for professionals using SerpAPI");
     
     if (!body.userId) {
@@ -347,37 +441,162 @@ ${body.resumeText}`;
       }, { status: 400 });
     }
     
-    const professionalInfo = await searchForProfessional(
-      userInfo.researchInterests,
-      body.userId,
-      anthropic,
-      body.targetGroup,
-      body.emailPurpose
-    );
-
-    // Step 2.5: Deep email search if not found
-    if (!professionalInfo.email) {
-      console.log("[analyze-resume] Step 2.5: Professional email not found, doing deep search...");
-      const foundEmail = await searchForProfessionalEmail(
-        professionalInfo.name,
-        professionalInfo.title,
-        anthropic
-      );
-      if (foundEmail) {
-        professionalInfo.email = foundEmail;
+    // Try up to 5 different professionals until we find one with a verified email
+    let professionalInfo: { name: string; title: string; research: string; url: string; email?: string } | null = null;
+    let attemptCount = 0;
+    const maxAttempts = 5;
+    
+    while (attemptCount < maxAttempts) {
+      attemptCount++;
+      console.log(`[analyze-resume] Attempt ${attemptCount}/${maxAttempts}: Finding professional...`);
+      
+      try {
+        professionalInfo = await searchForProfessional(
+          userInfo.researchInterests,
+          body.userId,
+          anthropic,
+          body.targetGroup,
+          body.emailPurpose
+        );
+      } catch (error) {
+        // If error is due to institution mismatch or already contacted, continue to next
+        if (error instanceof Error && 
+            (error.message.includes('required institution') || 
+             error.message.includes('already contacted'))) {
+          console.log(`[analyze-resume] ${error.message}, trying next professional...`);
+          continue;
+        }
+        // For other errors, propagate
+        throw error;
       }
+      
+      // If we couldn't find any professional, stop
+      if (!professionalInfo) {
+        console.log("[analyze-resume] No more professionals found");
+        break;
+      }
+      
+      console.log(`[analyze-resume] Found: ${professionalInfo.name} (${professionalInfo.title})`);
+      
+      // Try to find and verify email for this professional
+      let verifiedEmail: string | null = null;
+
+      // Step 2.5: Try Hunter.io first for email finding
+      if (!professionalInfo.email) {
+        console.log(`[analyze-resume] Step 2.5 (Attempt ${attemptCount}): Trying Hunter.io...`);
+        const hunterEmail = await findEmailWithHunter({
+          name: professionalInfo.name,
+          title: professionalInfo.title,
+          url: professionalInfo.url
+        });
+        
+        if (hunterEmail) {
+          // Verify the email found by Hunter.io
+          const verification = await verifyEmailWithHunter(hunterEmail);
+          if (verification.isValid) {
+            verifiedEmail = hunterEmail;
+            professionalInfo.email = hunterEmail;
+            console.log(`[analyze-resume] ✅ Hunter.io found and verified email: ${hunterEmail}`);
+          } else {
+            console.log(`[analyze-resume] ⚠️ Hunter.io found email but verification failed: ${verification.status}`);
+          }
+        }
+      }
+
+      // Step 2.6: Fallback to SerpAPI deep search if Hunter.io didn't find email
+      if (!verifiedEmail) {
+        console.log(`[analyze-resume] Step 2.6 (Attempt ${attemptCount}): Trying SerpAPI deep web search...`);
+        const foundEmail = await searchForProfessionalEmail(
+          professionalInfo.name,
+          professionalInfo.title,
+          anthropic
+        );
+        if (foundEmail) {
+          // Verify email found by SerpAPI
+          console.log(`[analyze-resume] SerpAPI found potential email, verifying with Hunter.io...`);
+          const verification = await verifyEmailWithHunter(foundEmail);
+          if (verification.isValid) {
+            verifiedEmail = foundEmail;
+            professionalInfo.email = foundEmail;
+            console.log(`[analyze-resume] ✅ SerpAPI email verified: ${foundEmail}`);
+          } else {
+            console.log(`[analyze-resume] ⚠️ SerpAPI email verification failed: ${verification.status}`);
+          }
+        }
+      }
+      
+      // If we found a verified email, break out of the retry loop
+      if (verifiedEmail) {
+        console.log(`[analyze-resume] ✅ SUCCESS! Found verified email for ${professionalInfo.name} on attempt ${attemptCount}`);
+        break;
+      }
+      
+      // No verified email for this professional, mark them as contacted to avoid in next attempt
+      console.log(`[analyze-resume] ❌ No verified email for ${professionalInfo.name}, trying next professional...`);
+      
+      // Add to contacted list to avoid duplicates
+      const { adminDb } = await import("@/lib/firebase-admin");
+      await adminDb
+        .collection("users")
+        .doc(body.userId)
+        .collection("runs")
+        .add({
+          professorName: professionalInfo.name,
+          status: "skipped_no_email",
+          timestamp: new Date().toISOString()
+        });
+    }
+    
+    // Step 2.7: Check if we found a professional with verified email
+    if (!professionalInfo || !professionalInfo.email) {
+      console.log(`[analyze-resume] ❌ No verified email found after ${attemptCount} attempts`);
+      return NextResponse.json({ 
+        error: "No verified email found", 
+        details: `Searched ${attemptCount} professionals but could not find any with a verified email address. Please try a different target group or be more specific.`
+      }, { status: 404 });
     }
 
-    // Step 3: Generate personalized email based on USER INPUT
-    console.log("[analyze-resume] Step 3: Generating personalized email");
-    
-    // Detect recipient type for template guidance (but prioritize user input)
+    // Step 3: Fetch Google Scholar data for academic recipients
+    let scholarInfo = '';
     const recipientType = detectRecipientType({
       title: professionalInfo.title,
       research: professionalInfo.research,
       name: professionalInfo.name,
       url: professionalInfo.url
     });
+    
+    // Check if recipient is academic (professor, researcher, scientist)
+    const isAcademic = recipientType === 'professor' || 
+                      recipientType === 'researcher' || 
+                      professionalInfo.title.toLowerCase().includes('professor') ||
+                      professionalInfo.title.toLowerCase().includes('researcher') ||
+                      professionalInfo.title.toLowerCase().includes('scientist') ||
+                      professionalInfo.title.toLowerCase().includes('phd') ||
+                      professionalInfo.title.toLowerCase().includes('dr.');
+    
+    if (isAcademic) {
+      console.log("[analyze-resume] Academic recipient detected, fetching Google Scholar profile...");
+      
+      // Extract affiliation/university from title
+      const affiliationMatch = professionalInfo.title.match(/(?:at|,)\s+([A-Z][a-zA-Z\s&]+(?:University|Institute|College|Lab))/);
+      const affiliation = affiliationMatch ? affiliationMatch[1].trim() : undefined;
+      
+      const scholarProfile = await searchGoogleScholar({
+        name: professionalInfo.name,
+        affiliation: affiliation
+      });
+      
+      if (scholarProfile && scholarProfile.recentPublications.length > 0) {
+        scholarInfo = formatScholarInfoForEmail(scholarProfile);
+        console.log(`[analyze-resume] ✅ Found ${scholarProfile.recentPublications.length} publications for ${professionalInfo.name}`);
+      } else {
+        console.log(`[analyze-resume] No Google Scholar data found for ${professionalInfo.name}`);
+      }
+    }
+    
+    // Step 4: Generate personalized email based on USER INPUT
+    console.log("[analyze-resume] Step 4: Generating personalized email");
+    
     const templateGuidance = generateTemplateGuidance(recipientType);
     
     console.log("[analyze-resume] Detected recipient type:", recipientType);
@@ -391,6 +610,13 @@ ${body.resumeText}`;
 
 RECIPIENT: ${professionalInfo.name} (${professionalInfo.title})
 Their expertise: ${professionalInfo.research}
+
+${scholarInfo ? `
+**RECIPIENT'S RESEARCH PROFILE (Google Scholar):**
+${scholarInfo}
+
+IMPORTANT: Reference their specific research naturally in the email. Mention one of their publications or research areas to show you've done your homework. This demonstrates genuine interest and research preparation.
+` : ''}
 
 ${hasUserInput ? `
 **USER'S SPECIFIC INSTRUCTIONS (HIGHEST PRIORITY):**

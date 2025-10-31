@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as pdfjsLib from "pdfjs-dist";
 
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 
@@ -11,9 +10,14 @@ import { useToast } from "@/hooks/use-toast";
 import { getFirebaseStorage } from "@/lib/firebase-client";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
-// Set up the worker for PDF.js
+// Dynamically import pdfjs-dist only on the client side
+let pdfjsLib: typeof import("pdfjs-dist") | null = null;
+
 if (typeof window !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
+  import("pdfjs-dist").then((module) => {
+    pdfjsLib = module;
+    module.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
+  });
 }
 
 const ACCEPTED_FILES = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
@@ -198,6 +202,13 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   };
 
   const extractTextFromPDF = async (file: File): Promise<string> => {
+    // Wait for pdfjs to load if it hasn't already
+    if (!pdfjsLib) {
+      const module = await import("pdfjs-dist");
+      pdfjsLib = module;
+      module.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
+    }
+    
     const arrayBuffer = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     
@@ -310,6 +321,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
             onParsed?.({
               url,
+              resumeUrl: url, // Explicitly set resumeUrl for attachment
               name: info.name,
               email: info.email,
               emailDraft: info.body || info.emailTemplate,

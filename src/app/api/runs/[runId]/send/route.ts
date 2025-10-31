@@ -122,30 +122,101 @@ export async function POST(
 
     console.log(`[runs/${runId}/send] Converted to HTML format`);
 
+    // Check if there's a resume to attach
+    let resumeBuffer: Buffer | null = null;
+    let resumeFilename = "resume.pdf";
+    
+    if (runData.resumeUrl) {
+      try {
+        console.log(`[runs/${runId}/send] Fetching resume from: ${runData.resumeUrl}`);
+        const resumeResponse = await fetch(runData.resumeUrl);
+        if (resumeResponse.ok) {
+          const arrayBuffer = await resumeResponse.arrayBuffer();
+          resumeBuffer = Buffer.from(arrayBuffer);
+          
+          // Try to extract filename from URL
+          const urlParts = runData.resumeUrl.split('/');
+          const lastPart = urlParts[urlParts.length - 1];
+          if (lastPart && lastPart.includes('.pdf')) {
+            resumeFilename = decodeURIComponent(lastPart.split('?')[0]);
+          }
+          
+          console.log(`[runs/${runId}/send] ✓ Resume fetched (${resumeBuffer.length} bytes), filename: ${resumeFilename}`);
+        } else {
+          console.warn(`[runs/${runId}/send] Failed to fetch resume: ${resumeResponse.status}`);
+        }
+      } catch (error) {
+        console.error(`[runs/${runId}/send] Error fetching resume:`, error);
+      }
+    }
+
     // Create multipart email with both plain text and HTML (better for spam filters)
     const boundary = "----=_Part_" + Date.now();
+    const boundaryAlt = "----=_Part_Alt_" + Date.now();
     
-    const emailLines = [
-      `From: ${senderEmail}`,
-      `To: ${runData.professorEmail}`,
-      `Subject: ${emailSubject}`,
-      `MIME-Version: 1.0`,
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      "",
-      `--${boundary}`,
-      `Content-Type: text/plain; charset="UTF-8"`,
-      `Content-Transfer-Encoding: 7bit`,
-      "",
-      emailBody,
-      "",
-      `--${boundary}`,
-      `Content-Type: text/html; charset="UTF-8"`,
-      `Content-Transfer-Encoding: 7bit`,
-      "",
-      htmlBody,
-      "",
-      `--${boundary}--`
-    ];
+    let emailLines: string[];
+    
+    if (resumeBuffer) {
+      // With attachment: use multipart/mixed
+      const resumeBase64 = resumeBuffer.toString("base64");
+      
+      emailLines = [
+        `From: ${senderEmail}`,
+        `To: ${runData.professorEmail}`,
+        `Subject: ${emailSubject}`,
+        `MIME-Version: 1.0`,
+        `Content-Type: multipart/mixed; boundary="${boundary}"`,
+        "",
+        `--${boundary}`,
+        `Content-Type: multipart/alternative; boundary="${boundaryAlt}"`,
+        "",
+        `--${boundaryAlt}`,
+        `Content-Type: text/plain; charset="UTF-8"`,
+        `Content-Transfer-Encoding: 7bit`,
+        "",
+        emailBody,
+        "",
+        `--${boundaryAlt}`,
+        `Content-Type: text/html; charset="UTF-8"`,
+        `Content-Transfer-Encoding: 7bit`,
+        "",
+        htmlBody,
+        "",
+        `--${boundaryAlt}--`,
+        "",
+        `--${boundary}`,
+        `Content-Type: application/pdf; name="${resumeFilename}"`,
+        `Content-Transfer-Encoding: base64`,
+        `Content-Disposition: attachment; filename="${resumeFilename}"`,
+        "",
+        resumeBase64,
+        "",
+        `--${boundary}--`
+      ];
+    } else {
+      // Without attachment: use multipart/alternative
+      emailLines = [
+        `From: ${senderEmail}`,
+        `To: ${runData.professorEmail}`,
+        `Subject: ${emailSubject}`,
+        `MIME-Version: 1.0`,
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        "",
+        `--${boundary}`,
+        `Content-Type: text/plain; charset="UTF-8"`,
+        `Content-Transfer-Encoding: 7bit`,
+        "",
+        emailBody,
+        "",
+        `--${boundary}`,
+        `Content-Type: text/html; charset="UTF-8"`,
+        `Content-Transfer-Encoding: 7bit`,
+        "",
+        htmlBody,
+        "",
+        `--${boundary}--`
+      ];
+    }
     
     const email = emailLines.join("\r\n");
 
@@ -159,6 +230,7 @@ export async function POST(
     console.log(`[runs/${runId}/send] Sending email to: ${runData.professorEmail}`);
     console.log(`[runs/${runId}/send] Subject: ${emailSubject}`);
     console.log(`[runs/${runId}/send] Body preview: ${emailBody.substring(0, 100)}...`);
+    console.log(`[runs/${runId}/send] Resume attached: ${resumeBuffer ? 'Yes' : 'No'}`);
 
     // Send email
     await gmail.users.messages.send({

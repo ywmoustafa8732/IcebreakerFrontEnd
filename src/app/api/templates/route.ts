@@ -78,7 +78,8 @@ export async function POST(request: Request) {
       professorTitle, 
       professorResearch,
       professorEmail,
-      professorUrl
+      professorUrl,
+      resumeUrl
     } = body;
 
     // Accept either body or emailTemplate (backwards compatibility)
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
 
     // Log what we received for debugging
     console.log(`[templates] Creating run with subject: ${subject || "Research Collaboration Opportunity"}`);
+    console.log(`[templates] Resume URL provided: ${resumeUrl ? 'Yes' : 'No'}`);
 
     // Create the run document (no longer storing userId in the document since it's in the path)
     const runDoc = {
@@ -105,6 +107,7 @@ export async function POST(request: Request) {
       professorResearch: professorResearch || "",
       professorEmail: professorEmail || "",
       professorUrl: professorUrl || "",
+      resumeUrl: resumeUrl || "",
       timestamp: new Date().toISOString(),
       status: "draft"
     };

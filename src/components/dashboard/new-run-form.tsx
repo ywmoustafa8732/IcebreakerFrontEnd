@@ -14,6 +14,7 @@ type Candidate = {
   email?: string;
   summary?: string;
   url?: string;
+  resumeUrl?: string;
   emailDraft?: string | null;
   subject?: string;
   body?: string;
@@ -74,7 +75,8 @@ export function NewRunForm() {
           professorTitle: candidate.professorTitle,
           professorResearch: candidate.professorResearch,
           professorEmail: candidate.professorEmail,
-          professorUrl: candidate.professorUrl
+          professorUrl: candidate.professorUrl,
+          resumeUrl: candidate.resumeUrl || candidate.url
         })
       });
 
