@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Send } from "lucide-react";
 
 import { AppShell } from "@/components/core/app-shell";
 import { PageHeader } from "@/components/core/page-header";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
@@ -44,6 +46,9 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
   const [editing, setEditing] = useState(false);
   const [editingProfessor, setEditingProfessor] = useState(false);
   const [savingProfessor, setSavingProfessor] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [showSendConfirm, setShowSendConfirm] = useState(false);
+  const [showFinalConfirm, setShowFinalConfirm] = useState(false);
   
   // Editable fields
   const [editedSubject, setEditedSubject] = useState("");
@@ -170,6 +175,56 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
     setEditingProfessor(false);
   };
 
+  const handleApproveAndSend = () => {
+    setShowSendConfirm(true);
+  };
+
+  const handleFirstConfirm = () => {
+    setShowSendConfirm(false);
+    setShowFinalConfirm(true);
+  };
+
+  const handleFinalSend = async () => {
+    if (!user || !run) return;
+
+    setSendingEmail(true);
+    try {
+      const response = await fetch(`/api/runs/${params.runId}/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.uid
+        })
+      });
+
+      if (response.ok) {
+        toast({
+          title: "Email sent!",
+          description: "Your email has been sent successfully.",
+        });
+        setShowFinalConfirm(false);
+        // Refresh the run data
+        const updatedResponse = await fetch(`/api/runs/${params.runId}?userId=${user.uid}`);
+        if (updatedResponse.ok) {
+          const data = await updatedResponse.json();
+          setRun(data.run);
+        }
+      } else {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to send email");
+      }
+    } catch (error) {
+      console.error("Error sending email:", error);
+      toast({
+        title: "Failed to send",
+        description: error instanceof Error ? error.message : "Failed to send email. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
   if (loading) {
     return (
       <AppShell>
@@ -200,9 +255,21 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
           title={run.runName}
           description={`Created ${new Date(run.timestamp).toLocaleDateString()}`}
           actions={
-            <Button asChild variant="outline">
-              <Link href="/runs">← Back to Runs</Link>
-            </Button>
+            <div className="flex gap-2">
+              {run.status === "draft" && run.professorEmail && (
+                <Button
+                  onClick={handleApproveAndSend}
+                  disabled={sendingEmail}
+                  className="bg-primary hover:bg-primary/90"
+                >
+                  <Send className="mr-2 h-4 w-4" />
+                  {sendingEmail ? "Sending..." : "Approve & Send"}
+                </Button>
+              )}
+              <Button asChild variant="outline">
+                <Link href="/runs">← Back to Runs</Link>
+              </Button>
+            </div>
           }
         />
 
@@ -352,6 +419,54 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
           </CardContent>
         </Card>
       </div>
+
+      {/* First Confirmation Dialog */}
+      <AlertDialog open={showSendConfirm} onOpenChange={setShowSendConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Send Email - Step 1 of 2</AlertDialogTitle>
+            <AlertDialogDescription>
+              You are about to send this email to <strong>{run.professorName}</strong> at <strong>{run.professorEmail}</strong>.
+              <br /><br />
+              Subject: <strong>{run.subject}</strong>
+              <br /><br />
+              Please review the details carefully. This is the first confirmation.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleFirstConfirm}>
+              Continue →
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Final Confirmation Dialog */}
+      <AlertDialog open={showFinalConfirm} onOpenChange={setShowFinalConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Final Confirmation - Step 2 of 2</AlertDialogTitle>
+            <AlertDialogDescription>
+              <strong className="text-destructive">This is your final confirmation.</strong>
+              <br /><br />
+              Once you click "Send Email", the message will be sent immediately to <strong>{run.professorName}</strong> and cannot be undone.
+              <br /><br />
+              Are you absolutely sure you want to send this email?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleFinalSend}
+              disabled={sendingEmail}
+              className="bg-primary hover:bg-primary/90"
+            >
+              {sendingEmail ? "Sending..." : "Send Email Now"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppShell>
   );
 }

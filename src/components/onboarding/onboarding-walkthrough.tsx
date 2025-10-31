@@ -341,9 +341,9 @@ export function OnboardingWalkthrough() {
       <div 
         className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm pointer-events-none"
       >
-        <div className="flex h-full w-full items-center justify-center p-6 pointer-events-auto" style={useAbsolutePosition ? { alignItems: "flex-start", justifyContent: "flex-start" } : undefined}>
+        <div className="flex h-full w-full items-center justify-center p-4 md:p-6 pointer-events-auto overflow-auto" style={useAbsolutePosition ? { alignItems: "flex-start", justifyContent: "flex-start" } : undefined}>
           <Card 
-            className="w-full max-w-lg border-primary/30 bg-card shadow-2xl"
+            className="w-full max-w-lg border-primary/30 bg-card shadow-2xl mx-auto"
             style={useAbsolutePosition ? { ...tooltipStyle, position: "absolute" } : { position: "relative" }}
           >
             <CardHeader className="space-y-4 pb-4">
@@ -365,10 +365,10 @@ export function OnboardingWalkthrough() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-muted-foreground leading-relaxed">
+              <p className="text-muted-foreground leading-relaxed break-words">
                 {step.description}
               </p>
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-2">
                 {step.action ? (
                   <>
                     <Button onClick={handleAction} className="flex-1">

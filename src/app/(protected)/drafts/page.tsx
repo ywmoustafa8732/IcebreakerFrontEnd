@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
 
 import { AppShell } from "@/components/core/app-shell";
 import { OnboardingWalkthrough } from "@/components/onboarding/onboarding-walkthrough";
@@ -20,6 +21,7 @@ type Run = {
   professorEmail?: string;
   status: "draft" | "approved" | "sent";
   timestamp: string;
+  campaign?: string;
 };
 
 export default function DraftsPage() {
@@ -32,6 +34,7 @@ export default function DraftsPage() {
   const [connectingGmail, setConnectingGmail] = useState(false);
   const [gmailConnected, setGmailConnected] = useState(false);
   const [checkingGmail, setCheckingGmail] = useState(true);
+  const [expandedCampaigns, setExpandedCampaigns] = useState<Set<string>>(new Set(["Uncategorized"]));
 
   // Check if Gmail is already connected
   useEffect(() => {
@@ -226,6 +229,34 @@ export default function DraftsPage() {
     }
   };
 
+  const toggleCampaign = (campaign: string) => {
+    setExpandedCampaigns(prev => {
+      const next = new Set(prev);
+      if (next.has(campaign)) {
+        next.delete(campaign);
+      } else {
+        next.add(campaign);
+      }
+      return next;
+    });
+  };
+
+  // Group runs by campaign
+  const campaignGroups = runs.reduce((acc, run) => {
+    const campaign = run.campaign || "Uncategorized";
+    if (!acc[campaign]) {
+      acc[campaign] = [];
+    }
+    acc[campaign].push(run);
+    return acc;
+  }, {} as Record<string, Run[]>);
+
+  const campaigns = Object.keys(campaignGroups).sort((a, b) => {
+    if (a === "Uncategorized") return 1;
+    if (b === "Uncategorized") return -1;
+    return a.localeCompare(b);
+  });
+
   if (loading) {
     return (
       <AppShell>
@@ -295,26 +326,35 @@ export default function DraftsPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-6">
-            {/* Group by Status */}
-            {["draft", "approved", "sent"].map((statusGroup) => {
-              const filteredRuns = runs.filter(run => run.status === statusGroup);
-              if (filteredRuns.length === 0) return null;
-
+          <div className="space-y-4">
+            {/* Group by Campaign */}
+            {campaigns.map((campaign) => {
+              const isExpanded = expandedCampaigns.has(campaign);
+              const campaignRuns = campaignGroups[campaign];
+              
               return (
-                <div key={statusGroup} className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-xl font-semibold text-white capitalize">
-                      {statusGroup === "draft" && "📝 Generated Emails"}
-                      {statusGroup === "approved" && "✅ Awaiting Approval"}
-                      {statusGroup === "sent" && "✉️ Sent"}
-                    </h3>
-                    <span className="px-3 py-1 rounded-full bg-muted text-muted-foreground text-sm font-medium">
-                      {filteredRuns.length}
+                <div key={campaign} className="space-y-3">
+                  {/* Campaign Header */}
+                  <button
+                    onClick={() => toggleCampaign(campaign)}
+                    className="w-full flex items-center gap-3 p-4 bg-muted/50 hover:bg-muted rounded-lg transition-colors group"
+                  >
+                    {isExpanded ? (
+                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                    )}
+                    <FolderOpen className="h-5 w-5 text-primary" />
+                    <span className="font-semibold text-lg">{campaign}</span>
+                    <span className="ml-auto text-sm text-muted-foreground">
+                      {campaignRuns.length} {campaignRuns.length === 1 ? "draft" : "drafts"}
                     </span>
-                  </div>
-                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {filteredRuns.map((run) => (
+                  </button>
+
+                  {/* Campaign Runs */}
+                  {isExpanded && (
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 pl-8">
+                      {campaignRuns.map((run) => (
                       <Card
                         key={run.id}
                         className="border-border bg-card backdrop-blur-sm hover:border-primary/30 transition-all relative"
@@ -332,7 +372,11 @@ export default function DraftsPage() {
                             <span className="text-muted-foreground">Updated:</span>
                             <span className="text-foreground">{new Date(run.timestamp).toLocaleDateString()}</span>
                           </div>
-                          {!run.professorEmail && statusGroup === "approved" && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-muted-foreground">Status:</span>
+                            <span className="text-foreground capitalize">{run.status}</span>
+                          </div>
+                          {!run.professorEmail && run.status === "approved" && (
                             <div className="flex items-center gap-2 text-muted-foreground text-xs bg-muted/30 px-2 py-1 rounded border border-border">
                               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                                 <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
@@ -343,7 +387,7 @@ export default function DraftsPage() {
                         </CardContent>
                         <CardFooter className="flex flex-col gap-2">
                           <div className="flex gap-2 w-full">
-                            {statusGroup === "draft" && (
+                            {run.status === "draft" && (
                               <Button
                                 variant="outline"
                                 className="flex-1"
@@ -353,7 +397,7 @@ export default function DraftsPage() {
                                 {approving === run.id ? "Approving..." : "✓ Approve"}
                               </Button>
                             )}
-                            {statusGroup === "approved" && (
+                            {run.status === "approved" && (
                               <Button
                                 className="flex-1"
                                 onClick={() => handleSend(run.id)}
@@ -368,8 +412,9 @@ export default function DraftsPage() {
                           </Button>
                         </CardFooter>
                       </Card>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}

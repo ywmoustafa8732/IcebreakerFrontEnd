@@ -14,5 +14,6 @@ export type GeneratedTemplate = {
   professorUrl?: string;
   timestamp: string;
   status?: string;
+  campaign?: string; // Folder/campaign name for organization
 };
 

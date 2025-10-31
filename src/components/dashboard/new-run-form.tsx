@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { getFirebaseStorage } from "@/lib/firebase-client";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
+import { CampaignSelector } from "@/components/dashboard/campaign-selector";
 
 type Candidate = {
   name?: string;
@@ -41,6 +42,7 @@ export function NewRunForm() {
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [resumeData, setResumeData] = useState<ResumeData | null>(null);
   const [runName, setRunName] = useState("");
+  const [campaign, setCampaign] = useState("Uncategorized");
   const [saving, setSaving] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [generating, setGenerating] = useState(false);
@@ -160,6 +162,7 @@ export function NewRunForm() {
         body: JSON.stringify({
           userId: user.uid,
           runName: runName || "Unnamed Run",
+          campaign: campaign,
           candidateName: candidate.name,
           candidateEmail: candidate.email,
           emailTemplate: candidate.emailDraft,
@@ -306,9 +309,9 @@ export function NewRunForm() {
               <div className="mx-auto w-20 h-20 rounded-full bg-primary/80 flex items-center justify-center text-4xl mb-4 text-primary-foreground">
                 📝
               </div>
-              <h3 className="text-2xl font-semibold text-foreground">Step 3: Review Generated Email</h3>
+              <h3 className="text-2xl font-semibold text-foreground">Step 3: Review & Edit Email</h3>
               <p className="text-muted-foreground max-w-md mx-auto">
-                Review the AI-generated email and make any adjustments before launching.
+                Review and edit the AI-generated email. Make any adjustments before launching.
               </p>
             </div>
 
@@ -319,7 +322,7 @@ export function NewRunForm() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <span className="text-2xl">✉️</span>
-                        <CardTitle>Generated Email Template</CardTitle>
+                        <CardTitle>Email Template (Editable)</CardTitle>
                       </div>
                       {candidate.professorName && (
                         <span className="px-2 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 text-xs">
@@ -331,17 +334,41 @@ export function NewRunForm() {
                   <CardContent className="space-y-4">
                     {candidate.subject && (
                       <div>
-                        <label className="text-sm font-medium text-foreground">Subject Line</label>
-                        <div className="mt-2 rounded-lg border border-border bg-muted/30 p-3">
-                          <p className="text-foreground font-medium">{candidate.subject}</p>
-                        </div>
+                        <label htmlFor="edit-subject" className="text-sm font-medium text-foreground">
+                          Subject Line
+                        </label>
+                        <Input
+                          id="edit-subject"
+                          type="text"
+                          value={candidate.subject}
+                          onChange={(e) => setCandidate(prev => prev ? { ...prev, subject: e.target.value } : null)}
+                          className="mt-2 font-medium"
+                          placeholder="Enter email subject"
+                        />
                       </div>
                     )}
                     <div>
-                      <label className="text-sm font-medium text-foreground">Email Body</label>
-                      <div className="mt-2 whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-4 text-sm text-foreground max-h-96 overflow-y-auto">
-                        {candidate.emailDraft}
-                      </div>
+                      <label htmlFor="edit-body" className="text-sm font-medium text-foreground">
+                        Email Body
+                      </label>
+                      <textarea
+                        id="edit-body"
+                        value={candidate.emailDraft}
+                        onChange={(e) => {
+                          const newBody = e.target.value;
+                          setCandidate(prev => prev ? { 
+                            ...prev, 
+                            emailDraft: newBody,
+                            body: newBody 
+                          } : null);
+                        }}
+                        rows={16}
+                        className="mt-2 w-full rounded-lg border border-border bg-background p-4 text-sm text-foreground font-mono resize-y focus:ring-2 focus:ring-primary focus:border-primary"
+                        placeholder="Enter email body"
+                      />
+                      <p className="text-xs text-muted-foreground mt-2">
+                        Edit the email directly. Changes will be saved when you proceed.
+                      </p>
                     </div>
                   </CardContent>
                 </Card>
@@ -416,6 +443,12 @@ export function NewRunForm() {
                       Give this email a title for easy tracking
                     </p>
                   </div>
+
+                  <CampaignSelector 
+                    value={campaign} 
+                    onChange={setCampaign} 
+                    userId={user?.uid || ""} 
+                  />
 
                   <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3 mt-6">
                     <h4 className="font-semibold text-foreground text-sm">Email Summary</h4>

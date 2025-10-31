@@ -17,8 +17,16 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const { user } = useFirebaseUser();
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(true);
   const [isOnboarding, setIsOnboarding] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  // Wait for client-side mount to avoid hydration mismatch
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
+    if (!mounted) return;
+    
     if (!user) {
       setHasCompletedOnboarding(true);
       setIsOnboarding(false);
@@ -33,7 +41,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     if (!completed || completed !== "true") {
       setIsOnboarding(true);
     }
-  }, [user]);
+  }, [user, mounted]);
 
   const completeOnboarding = () => {
     if (!user) return;

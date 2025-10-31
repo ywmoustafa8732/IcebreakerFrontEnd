@@ -618,8 +618,17 @@ ${scholarInfo ? `
 **RECIPIENT'S RESEARCH PROFILE (Google Scholar):**
 ${scholarInfo}
 
-IMPORTANT: Reference their specific research naturally in the email. Mention one of their publications or research areas to show you've done your homework. This demonstrates genuine interest and research preparation.
-` : ''}
+CRITICAL: You MUST reference at least ONE specific publication or research area from above. This is non-negotiable - it shows you've actually researched their work.
+` : `
+**RESEARCH CONTEXT:**
+Based on their profile: ${professionalInfo.research}
+
+CRITICAL: You MUST mention specific aspects of their research area. For example:
+- If they work on "ML systems", mention specific ML techniques or applications
+- If they work on "databases", mention distributed systems, query optimization, etc.
+- If they work on "computer vision", mention specific CV challenges or applications
+Be SPECIFIC about what aspect of their research interests you, not just generic statements.
+`}
 
 ${hasUserInput ? `
 **USER'S SPECIFIC INSTRUCTIONS (HIGHEST PRIORITY):**
@@ -634,21 +643,31 @@ ${templateGuidance}
 Based on this resume, create a HIGHLY PERSONALIZED email that:
 
 1. **Length:** 110-150 words total (2 tight paragraphs, 5-6 sentences)
-2. **Subject line:** Compelling and specific to their work
+2. **Subject line:** Compelling and specific to their ACTUAL research work
 3. **Structure:**
-   - Paragraph 1: Introduction + connection to their work on "${professionalInfo.research}"
+   - Paragraph 1: Introduction + SPECIFIC connection to their work on "${professionalInfo.research}"
+     * MUST mention a specific research area, technique, or application from their work
+     * MUST show you understand what they actually do
    ${body.emailPurpose ? `- Focus on: ${body.emailPurpose}` : '- Paragraph 2: Your relevant experience + clear ask'}
 4. **Tone:** Warm, professional, human — NOT corporate, NOT robotic
-5. **Specificity:** Reference actual work from BOTH the recipient and the resume
+5. **Specificity:** Reference SPECIFIC aspects of their research, not just generic interest
 6. **Call to action:** ${body.emailPurpose || 'Low-pressure invitation for brief conversation'}
 
 The email MUST:
 - ${body.emailPurpose ? `Achieve this goal: ${body.emailPurpose}` : 'Show genuine interest with specific connections'}
 - Be concise (professionals need to actually READ it)
-- Make authentic connections between their work and your background
+- Make authentic connections between their SPECIFIC research and your background
 - Be written in first person with natural language
-- Reference ${professionalInfo.name}'s work specifically
+- Reference ${professionalInfo.name}'s SPECIFIC research work (techniques, applications, or focus areas)
+- Demonstrate you've actually read about their work, not just their title
 - Be ready to send (complete and polished)
+
+EXAMPLES OF GOOD VS BAD:
+❌ BAD: "I'm interested in your machine learning research"
+✅ GOOD: "I'm fascinated by your work on scalable ML systems for real-time prediction"
+
+❌ BAD: "I'd like to learn about your work in finance"
+✅ GOOD: "Your research on algorithmic trading systems and market microstructure caught my attention"
 
 Return ONLY valid JSON with these fields:
 - subject (ONLY the subject line text, without "Subject:" prefix)

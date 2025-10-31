@@ -79,7 +79,8 @@ export async function POST(request: Request) {
       professorResearch,
       professorEmail,
       professorUrl,
-      resumeUrl
+      resumeUrl,
+      campaign
     } = body;
 
     // Accept either body or emailTemplate (backwards compatibility)
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
     // Log what we received for debugging
     console.log(`[templates] Creating run with subject: ${subject || "Research Collaboration Opportunity"}`);
     console.log(`[templates] Resume URL provided: ${resumeUrl ? 'Yes' : 'No'}`);
+    console.log(`[templates] Campaign: ${campaign || 'Uncategorized'}`);
 
     // Create the run document (no longer storing userId in the document since it's in the path)
     const runDoc = {
@@ -108,6 +110,7 @@ export async function POST(request: Request) {
       professorEmail: professorEmail || "",
       professorUrl: professorUrl || "",
       resumeUrl: resumeUrl || "",
+      campaign: campaign || "Uncategorized",
       timestamp: new Date().toISOString(),
       status: "draft"
     };
@@ -143,6 +146,46 @@ export async function POST(request: Request) {
     
     return NextResponse.json({ 
       error: "Failed to create template",
+      details: errorMessage
+    }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get("userId");
+    const runId = searchParams.get("runId");
+
+    if (!userId || !runId) {
+      return NextResponse.json({ 
+        error: "Missing required parameters",
+        details: "Please provide both userId and runId as query parameters" 
+      }, { status: 400 });
+    }
+
+    console.log(`[templates] Deleting run ${runId} for user: ${userId}`);
+    
+    // Delete the run from users/{userId}/runs/{runId}
+    await adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("runs")
+      .doc(runId)
+      .delete();
+
+    console.log(`[templates] ✓ Deleted run: ${runId}`);
+
+    return NextResponse.json({ 
+      success: true,
+      message: "Run deleted successfully"
+    });
+  } catch (error) {
+    console.error("[templates] DELETE failed:", error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    return NextResponse.json({ 
+      error: "Failed to delete run",
       details: errorMessage
     }, { status: 500 });
   }

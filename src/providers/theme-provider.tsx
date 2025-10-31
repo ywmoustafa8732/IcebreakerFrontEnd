@@ -14,6 +14,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       defaultTheme="light"
       enableSystem={false}
       storageKey="icebreaker-theme"
+      disableTransitionOnChange
     >
       {children}
     </NextThemesProvider>
