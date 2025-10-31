@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactNode, useState } from "react";
 
 import { FirebaseUserProvider } from "@/providers/firebase-user-provider";
+import { OnboardingProvider } from "@/providers/onboarding-provider";
+import { ThemeProvider } from "@/providers/theme-provider";
 
 const createQueryClient = () =>
   new QueryClient({
@@ -23,8 +25,12 @@ export function Providers({ children }: ProvidersProps) {
   const [queryClient] = useState(() => createQueryClient());
 
   return (
-    <FirebaseUserProvider>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    </FirebaseUserProvider>
+    <ThemeProvider>
+      <FirebaseUserProvider>
+        <OnboardingProvider>
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </OnboardingProvider>
+      </FirebaseUserProvider>
+    </ThemeProvider>
   );
 }

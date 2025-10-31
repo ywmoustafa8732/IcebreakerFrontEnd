@@ -4,59 +4,59 @@
 
 @layer base {
   :root {
-    /* Dark theme with blue, purple, yellow accents */
-    --background: 0 0% 0%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 8%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 8%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 217 91% 60%;
+    /* Calm, modern palette with muted teal + warm clay */
+    --background: 0 0% 96%;
+    --foreground: 0 0% 17%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 17%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 17%;
+    --primary: 167 37% 43%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 270 95% 65%;
+    --secondary: 20 26% 56%;
     --secondary-foreground: 0 0% 100%;
-    --muted: 240 6% 15%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 45 93% 58%;
-    --accent-foreground: 0 0% 0%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 6% 20%;
-    --input: 240 6% 20%;
-    --ring: 217 91% 60%;
-    --chart-1: 217 91% 60%;
-    --chart-2: 270 95% 65%;
-    --chart-3: 45 93% 58%;
-    --chart-4: 340 82% 62%;
-    --chart-5: 160 84% 39%;
+    --muted: 0 0% 91%;
+    --muted-foreground: 0 0% 45%;
+    --accent: 167 37% 50%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 35% 64%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 89%;
+    --input: 0 0% 89%;
+    --ring: 167 37% 43%;
+    --chart-1: 167 37% 43%;
+    --chart-2: 20 26% 56%;
+    --chart-3: 130 21% 47%;
+    --chart-4: 35 36% 56%;
+    --chart-5: 0 35% 64%;
     --radius: 0.5rem;
   }
 
   .dark {
-    --background: 0 0% 0%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 8%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 8%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 217 91% 60%;
+    --background: 222 28% 10%;
+    --foreground: 0 0% 95%;
+    --card: 222 25% 15%;
+    --card-foreground: 0 0% 95%;
+    --popover: 222 25% 15%;
+    --popover-foreground: 0 0% 95%;
+    --primary: 167 47% 55%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 270 95% 65%;
-    --secondary-foreground: 0 0% 100%;
-    --muted: 240 6% 15%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 45 93% 58%;
-    --accent-foreground: 0 0% 0%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 6% 20%;
-    --input: 240 6% 20%;
-    --ring: 217 91% 60%;
-    --chart-1: 217 91% 60%;
-    --chart-2: 270 95% 65%;
-    --chart-3: 45 93% 58%;
-    --chart-4: 340 82% 62%;
-    --chart-5: 160 84% 39%;
+    --secondary: 20 30% 55%;
+    --secondary-foreground: 0 0% 95%;
+    --muted: 222 25% 20%;
+    --muted-foreground: 0 0% 65%;
+    --accent: 167 47% 60%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 60% 70%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 25% 25%;
+    --input: 222 25% 25%;
+    --ring: 167 47% 55%;
+    --chart-1: 167 47% 55%;
+    --chart-2: 20 30% 55%;
+    --chart-3: 130 30% 55%;
+    --chart-4: 35 40% 60%;
+    --chart-5: 0 60% 70%;
   }
 }
 
@@ -66,39 +66,45 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    background: linear-gradient(135deg, #000000 0%, #0a0a1a 50%, #1a0a1f 100%);
+  }
+  html:not(.dark) body {
+    background: hsl(0 0% 96%); /* Soft light gray #f5f5f5 equivalent */
   }
 }
 
 @layer utilities {
   .gradient-blue-purple {
-    background: linear-gradient(135deg, #3B82F6 0%, #A855F7 100%);
+    background: linear-gradient(135deg, hsl(167 37% 43%) 0%, hsl(20 26% 56%) 100%);
   }
   
   .gradient-purple-yellow {
-    background: linear-gradient(135deg, #A855F7 0%, #FBBF24 100%);
+    background: linear-gradient(135deg, hsl(20 26% 56%) 0%, hsl(35 36% 56%) 100%);
   }
   
   .gradient-blue-yellow {
-    background: linear-gradient(135deg, #3B82F6 0%, #FBBF24 100%);
+    background: linear-gradient(135deg, hsl(167 37% 43%) 0%, hsl(35 36% 56%) 100%);
   }
   
   .text-gradient-blue-purple {
-    background: linear-gradient(135deg, #3B82F6 0%, #A855F7 100%);
+    background: linear-gradient(135deg, hsl(167 37% 43%) 0%, hsl(20 26% 56%) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
   
   .glow-blue {
-    box-shadow: 0 0 20px rgba(59, 130, 246, 0.5), 0 0 40px rgba(59, 130, 246, 0.3);
+    box-shadow: 0 2px 8px rgba(74, 150, 133, 0.2), 0 4px 12px rgba(74, 150, 133, 0.1);
   }
   
   .glow-purple {
-    box-shadow: 0 0 20px rgba(168, 85, 247, 0.5), 0 0 40px rgba(168, 85, 247, 0.3);
+    box-shadow: 0 2px 8px rgba(167, 126, 107, 0.2), 0 4px 12px rgba(167, 126, 107, 0.1);
   }
   
   .glow-yellow {
-    box-shadow: 0 0 20px rgba(251, 191, 36, 0.5), 0 0 40px rgba(251, 191, 36, 0.3);
+    box-shadow: 0 2px 8px rgba(184, 149, 106, 0.2), 0 4px 12px rgba(184, 149, 106, 0.1);
+  }
+  
+  .glow-green {
+    box-shadow: 0 2px 8px rgba(107, 147, 112, 0.2), 0 4px 12px rgba(107, 147, 112, 0.1);
   }
 }

@@ -59,16 +59,16 @@ export function NavBar() {
   const initials = getInitials();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-primary/20 bg-black/80 backdrop-blur-lg">
+    <header className="sticky top-0 z-40 border-b border-border bg-card/80 backdrop-blur-lg">
       <div className="container flex h-16 items-center justify-between">
-        <Link href="/intro" className="text-lg font-semibold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent hover:from-purple-400 hover:to-yellow-400 transition-all">
+        <Link href="/intro" className="text-lg font-semibold text-primary hover:text-primary/80 transition-colors">
           IceBreaker
         </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="rounded-full hover:bg-primary/10">
-              <Avatar className="h-9 w-9 ring-2 ring-primary/50">
-                <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-500 text-white font-semibold">
+              <Avatar className="h-9 w-9 ring-2 ring-primary/20">
+                <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
                   {initials}
                 </AvatarFallback>
               </Avatar>

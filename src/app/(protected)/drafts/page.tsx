@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { AppShell } from "@/components/core/app-shell";
+import { OnboardingWalkthrough } from "@/components/onboarding/onboarding-walkthrough";
 import { PageHeader } from "@/components/core/page-header";
 import { DraftCard } from "@/components/drafts/draft-card";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
@@ -227,6 +229,7 @@ export default function DraftsPage() {
   if (loading) {
     return (
       <AppShell>
+        <OnboardingWalkthrough />
         <div className="flex items-center justify-center min-h-screen">
           <p className="text-muted-foreground">Loading drafts...</p>
         </div>
@@ -236,6 +239,7 @@ export default function DraftsPage() {
 
   return (
     <AppShell>
+      <OnboardingWalkthrough />
       <div className="space-y-6">
         <PageHeader
           title="Drafts"
@@ -246,7 +250,7 @@ export default function DraftsPage() {
                 {connectingGmail ? "Connecting..." : "Connect Gmail"}
               </Button>
             ) : gmailConnected ? (
-              <div className="flex items-center gap-2 text-sm text-green-600 font-medium">
+              <div className="flex items-center gap-2 text-sm text-primary font-medium">
                 <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
@@ -257,14 +261,14 @@ export default function DraftsPage() {
         />
 
         {!gmailConnected && runs.length > 0 && (
-          <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
+          <div className="rounded-lg border border-muted bg-muted/30 p-4">
             <div className="flex items-start gap-3">
-              <svg className="w-5 h-5 text-yellow-600 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+              <svg className="w-5 h-5 text-muted-foreground mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
               </svg>
               <div>
-                <h3 className="font-medium text-yellow-900">Gmail Not Connected</h3>
-                <p className="text-sm text-yellow-700 mt-1">
+                <h3 className="font-medium text-foreground">Gmail Not Connected</h3>
+                <p className="text-sm text-muted-foreground mt-1">
                   Connect your Gmail account to approve and send emails
                 </p>
                 <Button onClick={handleConnectGmail} disabled={connectingGmail} size="sm" className="mt-3">
@@ -276,34 +280,99 @@ export default function DraftsPage() {
         )}
 
         {runs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-muted-foreground mb-4">No drafts yet</p>
-            <Button asChild>
-              <Link href="/new">Create your first run</Link>
-            </Button>
-          </div>
+          <Card className="border-border bg-card backdrop-blur-sm">
+            <CardContent className="py-16 text-center">
+              <svg className="w-16 h-16 mx-auto mb-4 text-muted-foreground/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+                <h3 className="text-lg font-semibold text-foreground mb-2">No Drafts Yet</h3>
+                <p className="text-muted-foreground mb-6 max-w-md mx-auto">
+                  You haven't created any email drafts yet. Start by creating a new run!
+                </p>
+                <Button asChild>
+                  <Link href="/new">Create Your First Draft</Link>
+                </Button>
+            </CardContent>
+          </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {runs.map((run) => (
-              <div key={run.id} className="relative">
-                <DraftCard
-                  id={run.id}
-                  subject={run.subject || "No subject"}
-                  recipient={run.professorName || "Unknown"}
-                  status={run.status}
-                  updatedAt={new Date(run.timestamp).toLocaleDateString()}
-                  onApprove={handleApprove}
-                  onSend={handleSend}
-                />
-                {!run.professorEmail && run.status === "approved" && (
-                  <div className="absolute top-2 right-2">
-                    <div className="bg-red-100 text-red-800 text-xs px-2 py-1 rounded-full font-medium">
-                      No email
-                    </div>
+          <div className="space-y-6">
+            {/* Group by Status */}
+            {["draft", "approved", "sent"].map((statusGroup) => {
+              const filteredRuns = runs.filter(run => run.status === statusGroup);
+              if (filteredRuns.length === 0) return null;
+
+              return (
+                <div key={statusGroup} className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-xl font-semibold text-white capitalize">
+                      {statusGroup === "draft" && "📝 Generated Emails"}
+                      {statusGroup === "approved" && "✅ Awaiting Approval"}
+                      {statusGroup === "sent" && "✉️ Sent"}
+                    </h3>
+                    <span className="px-3 py-1 rounded-full bg-muted text-muted-foreground text-sm font-medium">
+                      {filteredRuns.length}
+                    </span>
                   </div>
-                )}
-              </div>
-            ))}
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {filteredRuns.map((run) => (
+                      <Card
+                        key={run.id}
+                        className="border-border bg-card backdrop-blur-sm hover:border-primary/30 transition-all relative"
+                      >
+                        <CardHeader>
+                          <CardTitle className="flex items-start justify-between gap-2">
+                            <span className="line-clamp-2 text-base">{run.subject || "No subject"}</span>
+                          </CardTitle>
+                          <CardDescription className="line-clamp-1">
+                            To: {run.professorName || "Unknown"}
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="text-sm space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-muted-foreground">Updated:</span>
+                            <span className="text-foreground">{new Date(run.timestamp).toLocaleDateString()}</span>
+                          </div>
+                          {!run.professorEmail && statusGroup === "approved" && (
+                            <div className="flex items-center gap-2 text-muted-foreground text-xs bg-muted/30 px-2 py-1 rounded border border-border">
+                              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                              </svg>
+                              No email address
+                            </div>
+                          )}
+                        </CardContent>
+                        <CardFooter className="flex flex-col gap-2">
+                          <div className="flex gap-2 w-full">
+                            {statusGroup === "draft" && (
+                              <Button
+                                variant="outline"
+                                className="flex-1"
+                                onClick={() => handleApprove(run.id)}
+                                disabled={approving === run.id}
+                              >
+                                {approving === run.id ? "Approving..." : "✓ Approve"}
+                              </Button>
+                            )}
+                            {statusGroup === "approved" && (
+                              <Button
+                                className="flex-1"
+                                onClick={() => handleSend(run.id)}
+                                disabled={sending === run.id || !run.professorEmail}
+                              >
+                                {sending === run.id ? "Sending..." : "📧 Send Email"}
+                              </Button>
+                            )}
+                          </div>
+                          <Button asChild variant="ghost" className="w-full text-xs">
+                            <Link href={`/runs/${run.id}`}>View Details →</Link>
+                          </Button>
+                        </CardFooter>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

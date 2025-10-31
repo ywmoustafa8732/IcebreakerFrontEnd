@@ -459,10 +459,13 @@ ${body.resumeText}`;
           body.emailPurpose
         );
       } catch (error) {
-        // If error is due to institution mismatch or already contacted, continue to next
-        if (error instanceof Error && 
-            (error.message.includes('required institution') || 
-             error.message.includes('already contacted'))) {
+        // If error is due to institution mismatch, already contacted, or JSON parsing issues, continue to next
+        if (error instanceof Error && (
+            error.message.includes('required institution') || 
+            error.message.includes('already contacted') ||
+            error.message.includes('Could not extract JSON') ||
+            error.message.includes('Missing required professional information')
+        )) {
           console.log(`[analyze-resume] ${error.message}, trying next professional...`);
           continue;
         }
