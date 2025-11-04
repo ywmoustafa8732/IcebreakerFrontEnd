@@ -17,6 +17,14 @@ export async function GET(request: Request) {
       );
     }
 
+    if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET) {
+      console.error("[gmail-auth] Missing Gmail OAuth credentials");
+      return NextResponse.json(
+        { error: "Gmail OAuth not configured. Please set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in .env.local" },
+        { status: 500 }
+      );
+    }
+
     const oauth2Client = new google.auth.OAuth2(
       GMAIL_CLIENT_ID,
       GMAIL_CLIENT_SECRET,

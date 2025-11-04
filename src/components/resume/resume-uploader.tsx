@@ -36,6 +36,7 @@ type ResumeUploaderProps = {
     professorResearch?: string;
     professorEmail?: string;
     professorUrl?: string;
+    resumeUrl?: string;
   }) => void;
 };
 
@@ -52,6 +53,7 @@ type ResumeInfo = {
   professorUrl?: string;
   recipientType?: string;
   wordCount?: number;
+  resumeUrl?: string;
 };
 
 export function ResumeUploader({ onParsed }: ResumeUploaderProps) {

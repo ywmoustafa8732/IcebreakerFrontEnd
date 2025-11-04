@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { detectRecipientType, generateTemplateGuidance } from "@/lib/email-templates";
 import { searchProfessional, searchForEmail, searchBankingProfessionals } from "@/lib/serpapi-client";
+import { searchProfessionalWithGoogle, searchForEmailWithGoogle } from "@/lib/google-custom-search-client";
 import { findEmailWithHunter, verifyEmailWithHunter } from "@/lib/hunter-client";
 import { searchGoogleScholar, formatScholarInfoForEmail } from "@/lib/google-scholar-client";
 
@@ -83,34 +84,28 @@ async function searchForProfessional(
     
     let searchResults;
     
-    // Determine search strategy based on target group
-    if (completeTargetGroup && (
-      completeTargetGroup.toLowerCase().includes('bank') ||
-      completeTargetGroup.toLowerCase().includes('finance') ||
-      completeTargetGroup.toLowerCase().includes('investment') ||
-      completeTargetGroup.toLowerCase().includes('ib ')
-    )) {
-      // Banking/Finance search
-      console.log("[analyze-resume] Detected banking/finance target");
-      searchResults = await searchBankingProfessionals({
-        targetGroup: completeTargetGroup || '',
-        bank: extractCompanyName(completeTargetGroup || ''),
-      });
-    } else {
-      // General professional search (professors, engineers, VCs, etc.)
-      searchResults = await searchProfessional({
+    // Use Google Custom Search API as primary search method
+    console.log("[analyze-resume] Using Google Custom Search API for professional search");
+    console.log("[analyze-resume] Target group:", completeTargetGroup);
+    console.log("[analyze-resume] Research interests:", researchInterests);
+    
+    try {
+      // Use Google Custom Search API
+      searchResults = await searchProfessionalWithGoogle({
         targetGroup: completeTargetGroup,
         researchInterests: researchInterests
       });
+      console.log("[analyze-resume] Google Custom Search found", searchResults.length, "results");
+    } catch (error) {
+      console.error("[analyze-resume] Google Custom Search failed:", error);
+      throw error;
     }
-    
-    console.log("[analyze-resume] SerpAPI found", searchResults.length, "results");
     
     if (searchResults.length === 0) {
       throw new Error("No search results found. Try being more specific with your target group.");
     }
     
-    // Format results for Claude
+    // Format results for Claude (handle both SerpAPI and Google Custom Search formats)
     const searchResultsText = searchResults.slice(0, 15).map((item, idx) => `
 Result ${idx + 1}:
 Title: ${item.title}
@@ -119,7 +114,7 @@ Snippet: ${item.snippet}
 Display Link: ${item.displayed_link || ''}
 `).join("\n");
     
-    console.log("[analyze-resume] Using Claude to extract professional info from SerpAPI results");
+    console.log("[analyze-resume] Using Claude to extract professional info from Google Custom Search results");
     
     const parsePrompt = `You are analyzing deep search results (from LinkedIn, company sites, university sites, etc.) to find ONE REAL professional.
 
@@ -227,14 +222,19 @@ async function searchForProfessionalEmail(
     
     console.log("[analyze-resume] Deep email search for:", name, "at", organization);
     
-    const emailResults = await searchForEmail({
-      name: name,
-      company: organization.includes('University') || organization.includes('College') ? undefined : organization,
-      university: organization.includes('University') || organization.includes('College') ? organization : undefined,
-      title: title
-    });
-    
-    console.log("[analyze-resume] Email search returned", emailResults.length, "results");
+    // Use Google Custom Search API for email search
+    let emailResults;
+    try {
+      emailResults = await searchForEmailWithGoogle({
+        name: name,
+        company: organization.includes('University') || organization.includes('College') ? undefined : organization,
+        university: organization.includes('University') || organization.includes('College') ? organization : undefined,
+      });
+      console.log("[analyze-resume] Google Custom Search email search returned", emailResults.length, "results");
+    } catch (error) {
+      console.error("[analyze-resume] Google Custom Search email search failed:", error);
+      throw error;
+    }
     
     if (emailResults.length === 0) {
       return undefined;
@@ -396,7 +396,7 @@ Resume text:
 ${body.resumeText}`;
 
     // Retry logic for Claude API overload
-    let extractCompletion;
+    let extractCompletion: Awaited<ReturnType<typeof anthropic.messages.create>> | undefined;
     let retries = 0;
     const maxRetries = 3;
     
@@ -420,7 +420,14 @@ ${body.resumeText}`;
       }
     }
 
-    const extractText = extractCompletion.content?.find((block) => block.type === "text");
+    if (!extractCompletion) {
+      throw new Error("Failed to extract user info after retries");
+    }
+
+    // Handle both Message and Stream types
+    const extractText = 'content' in extractCompletion 
+      ? extractCompletion.content?.find((block: any) => block.type === "text")
+      : null;
     const extractTextContent = extractText && extractText.type === "text" ? extractText.text : "";
     
     const extractJson = extractTextContent.match(/\{[\s\S]*\}/)?.[0];
@@ -569,8 +576,7 @@ ${body.resumeText}`;
     });
     
     // Check if recipient is academic (professor, researcher, scientist)
-    const isAcademic = recipientType === 'professor' || 
-                      recipientType === 'researcher' || 
+    const isAcademic = recipientType === 'academic_outreach' || 
                       professionalInfo.title.toLowerCase().includes('professor') ||
                       professionalInfo.title.toLowerCase().includes('researcher') ||
                       professionalInfo.title.toLowerCase().includes('scientist') ||

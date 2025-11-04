@@ -71,10 +71,30 @@ export async function searchWithSerpAPI(params: SerpAPISearchParams): Promise<Se
   if (!response.ok) {
     const errorText = await response.text();
     console.error("[SerpAPI] Search failed:", response.status, errorText);
+    
+    // Check for quota exhaustion
+    try {
+      const errorData = JSON.parse(errorText);
+      if (errorData.error && errorData.error.includes("run out of searches")) {
+        throw new Error("SerpAPI quota exhausted. Please add more credits to your SerpAPI account or use an alternative search method.");
+      }
+    } catch {
+      // Not JSON or different error format
+    }
+    
     throw new Error(`SerpAPI search failed: ${response.status}`);
   }
 
   const data = await response.json();
+  
+  // Check for quota errors in response body
+  if (data.error) {
+    if (data.error.includes("run out of searches") || data.error.includes("quota")) {
+      throw new Error("SerpAPI quota exhausted. Please add more credits to your SerpAPI account or use an alternative search method.");
+    }
+    throw new Error(`SerpAPI error: ${data.error}`);
+  }
+  
   console.log("[SerpAPI] Found", data.organic_results?.length || 0, "results");
 
   return data;
@@ -136,6 +156,10 @@ export async function searchProfessional(params: {
       const results = await searchWithSerpAPI({ query, num: 10 });
       return results.organic_results || [];
     } catch (error) {
+      // If quota exhausted, propagate the error instead of silently returning empty
+      if (error instanceof Error && error.message.includes('quota exhausted')) {
+        throw error;
+      }
       console.error(`[SerpAPI] Failed to search "${query}":`, error);
       return [];
     }

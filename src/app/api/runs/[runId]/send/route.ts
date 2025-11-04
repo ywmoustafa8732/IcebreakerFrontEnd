@@ -62,6 +62,18 @@ export async function POST(
       );
     }
 
+    // Check Gmail OAuth configuration
+    if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET) {
+      console.error("[runs/send] Missing Gmail OAuth credentials");
+      return NextResponse.json(
+        { 
+          error: "Gmail OAuth not configured", 
+          details: "Please set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in .env.local"
+        },
+        { status: 500 }
+      );
+    }
+
     // Get user's Gmail tokens from Firestore
     const userDoc = await adminDb
       .collection("users")
@@ -109,9 +121,9 @@ export async function POST(
     // Split by double line breaks (paragraphs) and wrap each in <p> tags
     const htmlBody = emailBody
       .split(/\n\n+/)
-      .map(paragraph => {
+      .map((paragraph: string) => {
         // Handle line breaks within paragraphs (e.g., signature blocks)
-        const lines = paragraph.split(/\n/).map(line => line.trim()).filter(Boolean);
+        const lines = paragraph.split(/\n/).map((line: string) => line.trim()).filter(Boolean);
         if (lines.length > 1) {
           // Multiple lines in paragraph - join with <br/>
           return `<p>${lines.join('<br/>')}</p>`;

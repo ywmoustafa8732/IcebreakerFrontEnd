@@ -67,13 +67,24 @@ function linkEmulators(auth: Auth, db: Firestore, storage: FirebaseStorage) {
 
 function ensureFirebaseApp(): FirebaseApp {
   assertBrowser();
-  assertConfig();
-
+  
   if (firebaseApp) {
     return firebaseApp;
   }
 
-  firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  // Check config first
+  if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+    const error = new Error("Missing Firebase client configuration. Check NEXT_PUBLIC_FIREBASE_* env variables.");
+    console.error("[firebase-client]", error.message);
+    throw error;
+  }
+
+  try {
+    firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  } catch (error) {
+    console.error("[firebase-client] Failed to initialize Firebase app:", error);
+    throw error;
+  }
 
   return firebaseApp;
 }

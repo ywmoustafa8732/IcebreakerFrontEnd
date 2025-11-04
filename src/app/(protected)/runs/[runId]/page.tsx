@@ -33,7 +33,7 @@ type RunData = {
   professorEmail?: string;
   professorUrl?: string;
   timestamp: string;
-  status: string;
+  status: "draft" | "approved" | "sent";
 };
 
 export default function RunDetailsPage({ params }: RunDetailsPageProps) {
@@ -64,10 +64,15 @@ export default function RunDetailsPage({ params }: RunDetailsPageProps) {
         const response = await fetch(`/api/runs/${params.runId}?userId=${user.uid}`);
         if (response.ok) {
           const data = await response.json();
-          setRun(data.run);
-          setEditedSubject(data.run.subject);
-          setEditedBody(data.run.body);
-          setEditedProfessorEmail(data.run.professorEmail || "");
+          // Normalize status: convert "pending" to "draft" for backwards compatibility
+          const normalizedRun = {
+            ...data.run,
+            status: (data.run.status === "pending" ? "draft" : data.run.status) as "draft" | "approved" | "sent"
+          } as RunData;
+          setRun(normalizedRun);
+          setEditedSubject(normalizedRun.subject);
+          setEditedBody(normalizedRun.body);
+          setEditedProfessorEmail(normalizedRun.professorEmail || "");
         } else {
           console.error("Failed to fetch run");
           toast({

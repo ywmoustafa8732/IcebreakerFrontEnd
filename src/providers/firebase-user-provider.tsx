@@ -19,25 +19,61 @@ type FirebaseUserProviderProps = {
 
 export function FirebaseUserProvider({ children }: FirebaseUserProviderProps) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false); // Start as false - don't block rendering
 
   useEffect(() => {
-    const auth = getFirebaseAuth();
+    let mounted = true;
+    let unsubscribe: (() => void) | null = null;
 
-    setLoading(true);
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (nextUser) => {
-        setUser(nextUser);
-        setLoading(false);
-      },
-      () => {
-        setUser(null);
-        setLoading(false);
+    const initAuth = () => {
+      try {
+        const auth = getFirebaseAuth();
+        
+        // Check if user is already available synchronously
+        if (auth.currentUser) {
+          if (mounted) {
+            setUser(auth.currentUser);
+            setLoading(false);
+          }
+        }
+
+        // Set up listener - onAuthStateChanged fires immediately with current state
+        unsubscribe = onAuthStateChanged(
+          auth,
+          (nextUser) => {
+            if (mounted) {
+              setUser(nextUser);
+              setLoading(false);
+            }
+          },
+          (error) => {
+            console.error("[FirebaseUserProvider] Auth state error:", error);
+            if (mounted) {
+              setUser(null);
+              setLoading(false);
+            }
+          }
+        );
+      } catch (error) {
+        console.error("[FirebaseUserProvider] Failed to initialize auth:", error);
+        // Don't throw - allow UI to render even if Firebase fails
+        if (mounted) {
+          setUser(null);
+          setLoading(false);
+        }
       }
-    );
+    };
 
-    return () => unsubscribe();
+    // Delay initialization slightly to avoid blocking initial render
+    const timeoutId = setTimeout(initAuth, 0);
+
+    return () => {
+      mounted = false;
+      clearTimeout(timeoutId);
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
   }, []);
 
   const value = useMemo(() => ({ user, loading }), [loading, user]);

@@ -7,7 +7,7 @@ import { FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/core/app-shell";
 import { OnboardingWalkthrough } from "@/components/onboarding/onboarding-walkthrough";
 import { PageHeader } from "@/components/core/page-header";
-import { DraftCard } from "@/components/drafts/draft-card";
+// DraftCard import removed - using Card component directly instead
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -92,7 +92,12 @@ export default function DraftsPage() {
         const response = await fetch(`/api/templates?userId=${user.uid}`);
         if (response.ok) {
           const data = await response.json();
-          setRuns(data.templates || []);
+          // Normalize status: convert "pending" to "draft" for backwards compatibility
+          const normalizedRuns = (data.templates || []).map((run: any) => ({
+            ...run,
+            status: (run.status === "pending" ? "draft" : run.status) as "draft" | "approved" | "sent"
+          })) as Run[];
+          setRuns(normalizedRuns);
         } else {
           throw new Error("Failed to fetch runs");
         }

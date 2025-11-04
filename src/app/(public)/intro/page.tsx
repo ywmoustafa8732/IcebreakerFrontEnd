@@ -24,16 +24,8 @@ const benefits = [
 export default function IntroPage() {
   const { user, loading } = useFirebaseUser();
 
-  // Show loading state while checking auth
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
-
-  // Show landing page regardless of auth status (anyone can view it)
+  // Show landing page immediately - don't block on auth loading
+  // Auth state will update in the background and buttons will update accordingly
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border backdrop-blur-sm bg-card/80">
@@ -43,7 +35,7 @@ export default function IntroPage() {
           </div>
           {user ? (
             <Button asChild variant="outline">
-              <Link href="/dashboard">Go to App</Link>
+              <Link href="/new">Go to App</Link>
             </Button>
           ) : (
             <Button asChild variant="outline">

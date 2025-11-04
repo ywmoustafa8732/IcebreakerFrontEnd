@@ -31,6 +31,13 @@ export async function GET(request: Request) {
 
     console.log("[gmail-callback] Processing OAuth callback for user:", userId);
 
+    if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET) {
+      console.error("[gmail-callback] Missing Gmail OAuth credentials");
+      return NextResponse.redirect(
+        new URL(`/drafts?error=Gmail OAuth not configured`, request.url)
+      );
+    }
+
     const oauth2Client = new google.auth.OAuth2(
       GMAIL_CLIENT_ID,
       GMAIL_CLIENT_SECRET,

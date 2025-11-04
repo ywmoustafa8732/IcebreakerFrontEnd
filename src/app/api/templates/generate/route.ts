@@ -13,15 +13,13 @@ const PROMPT_TEMPLATE =
 
 async function extractTextFromPdf(buffer: Buffer): Promise<string> {
   // Dynamic import to handle pdf-parse in Next.js environment
-  const { PDFParse } = await import("pdf-parse");
-  // Convert Buffer to Uint8Array
-  const uint8Array = new Uint8Array(buffer);
-  const parser = new PDFParse({ data: uint8Array });
-  const result = await parser.getText();
-  if (!result.text) {
+  const pdfParse = (await import("pdf-parse")).default;
+  // Use pdf-parse directly - it returns text directly
+  const data = await pdfParse(buffer);
+  if (!data.text) {
     throw new Error("No text extracted from PDF");
   }
-  return result.text;
+  return data.text;
 }
 
 async function generateEmailTemplate(resumeText: string) {

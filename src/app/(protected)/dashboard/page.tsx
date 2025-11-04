@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
@@ -67,7 +68,9 @@ const getStatusBadge = (status: string) => {
 
 export default function DashboardPage() {
   const { user, loading: authLoading } = useFirebaseUser();
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+  const [hasProfile, setHasProfile] = useState<boolean | null>(null);
 
   const { data, isLoading, isError, error } = useQuery<TemplatesResponse>({
     queryKey: ["templates", user?.uid],
@@ -152,6 +155,23 @@ export default function DashboardPage() {
     <AppShell>
       <OnboardingWalkthrough />
       <div className="space-y-8">
+        {/* Profile Setup Banner */}
+        {hasProfile === false && (
+          <Card className="border-primary bg-primary/5">
+            <CardHeader>
+              <CardTitle>Complete Your Profile</CardTitle>
+              <CardDescription>
+                Set up your profile to get personalized outreach recommendations and better email templates.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button onClick={() => router.push("/settings")}>
+                Set Up Profile →
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
         <PageHeader
           title="Dashboard"
           description="Overview of your outreach campaigns and drafts."
@@ -305,7 +325,7 @@ export default function DashboardPage() {
                           </CardDescription>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          {getStatusBadge(template.status)}
+                          {getStatusBadge(template.status || "draft")}
                           <Button
                             variant="ghost"
                             size="icon"
