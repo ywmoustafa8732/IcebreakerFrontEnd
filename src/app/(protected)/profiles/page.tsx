@@ -95,18 +95,19 @@ export default function ProfilesPage() {
     setSendingMessage(true);
 
     try {
-      const response = await fetch("/api/messages", {
+      // Start a conversation (or use existing one)
+      const response = await fetch("/api/conversations/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          senderId: user.uid,
-          receiverId: messagingUser.userId,
-          subject: messageSubject,
-          message: messageBody
+          userId: user.uid,
+          otherUserId: messagingUser.userId,
+          initialMessage: messageBody
         })
       });
 
       if (response.ok) {
+        const data = await response.json();
         toast({
           title: "Message sent!",
           description: `Your message has been sent to ${messagingUser.name}`,
@@ -114,6 +115,9 @@ export default function ProfilesPage() {
         setMessagingUser(null);
         setMessageSubject("");
         setMessageBody("");
+        
+        // Redirect to messages page to see the conversation
+        window.location.href = "/messages";
       } else {
         const error = await response.json();
         throw new Error(error.details || "Failed to send message");
