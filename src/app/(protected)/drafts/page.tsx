@@ -93,10 +93,18 @@ export default function DraftsPage() {
         if (response.ok) {
           const data = await response.json();
           // Normalize status: convert "pending" to "draft" for backwards compatibility
-          const normalizedRuns = (data.templates || []).map((run: any) => ({
-            ...run,
-            status: (run.status === "pending" ? "draft" : run.status) as "draft" | "approved" | "sent"
-          })) as Run[];
+          // Filter out runs that have no email content (skipped runs or empty emails)
+          const normalizedRuns = (data.templates || [])
+            .filter((run: any) => {
+              // Keep only runs that have actual email content
+              return run.status !== "skipped_no_email" && 
+                     run.subject && 
+                     run.body;
+            })
+            .map((run: any) => ({
+              ...run,
+              status: (run.status === "pending" ? "draft" : run.status) as "draft" | "approved" | "sent"
+            })) as Run[];
           setRuns(normalizedRuns);
         } else {
           throw new Error("Failed to fetch runs");

@@ -79,7 +79,14 @@ export default function DashboardPage() {
     refetchInterval: 30_000
   });
 
-  const templates = data?.templates ?? [];
+  // Filter out runs that have no email content (skipped runs or empty emails)
+  const templates = useMemo(() => {
+    return (data?.templates ?? []).filter((template) => {
+      return template.status !== "skipped_no_email" && 
+             template.subject && 
+             template.body;
+    });
+  }, [data?.templates]);
 
   // Filter templates based on search query
   const filteredTemplates = useMemo(() => {
