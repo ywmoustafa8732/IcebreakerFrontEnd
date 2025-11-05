@@ -35,7 +35,13 @@ export async function GET(request: Request) {
             ? rawTimestamp.toDate().toISOString()
             : new Date().toISOString();
 
-      return { id: doc.id, ...data, timestamp };
+      // Backwards compatibility: normalize emailTemplate to body
+      const normalizedData = {
+        ...data,
+        body: data.body || data.emailTemplate || "",
+      };
+
+      return { id: doc.id, ...normalizedData, timestamp };
     });
 
     console.log(`[templates] ✓ Retrieved ${templates.length} runs for user ${userId}`);

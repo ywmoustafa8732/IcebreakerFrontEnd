@@ -43,10 +43,16 @@ export async function GET(
 
     console.log(`[runs/${params.runId}] ✓ Retrieved run:`, runData?.runName);
 
+    // Backwards compatibility: normalize emailTemplate to body
+    const normalizedRun = {
+      ...runData,
+      body: runData?.body || runData?.emailTemplate || "",
+    };
+
     return NextResponse.json({
       run: {
         id: runDoc.id,
-        ...runData,
+        ...normalizedRun,
         timestamp
       }
     });
