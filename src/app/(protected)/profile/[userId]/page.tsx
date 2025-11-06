@@ -123,6 +123,7 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
 
       if (response.ok) {
         const data = await response.json();
+        console.log("[ProfilePage] Post created successfully:", data.post);
         setPosts([data.post, ...posts]);
         setNewPost("");
         setPostImage(null);
@@ -130,6 +131,16 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
           title: "Post created!",
           description: "Your research post has been shared"
         });
+        
+        // Refresh posts list to ensure consistency
+        setTimeout(async () => {
+          const refreshResponse = await fetch(`/api/posts?userId=${params.userId}`);
+          if (refreshResponse.ok) {
+            const refreshData = await refreshResponse.json();
+            console.log("[ProfilePage] Refreshed posts after creation:", refreshData.posts?.length);
+            setPosts(refreshData.posts || []);
+          }
+        }, 1000);
       } else {
         const errorData = await response.json();
         console.error("Failed to create post:", errorData);
