@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Filter, MessageCircle, Mail, Users, ArrowRight } from "lucide-react";
+import { Search, Filter, MessageCircle, Mail, Users, ArrowRight, User } from "lucide-react";
 import Link from "next/link";
 
 import { AppShell } from "@/components/core/app-shell";
@@ -99,10 +99,52 @@ export default function DiscoverPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        <PageHeader
-          title="Discover"
-          description="Find people with shared interests and start conversations"
-        />
+        {/* Header with Search */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">Discover</h1>
+              <p className="text-muted-foreground">
+                Find people with shared interests and start conversations
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" asChild>
+                <Link href="/profile">
+                  <User className="mr-2 h-4 w-4" />
+                  My Profile
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          {/* Search Bar - LinkedIn Style */}
+          <div className="flex flex-col sm:flex-row gap-4 bg-card border border-border rounded-lg p-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+              <Input
+                placeholder="Search people by name, school, or interests..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 h-11 bg-background"
+              />
+            </div>
+            <Select value={selectedInterest || "all"} onValueChange={(value) => setSelectedInterest(value === "all" ? "" : value)}>
+              <SelectTrigger className="w-full sm:w-[250px] h-11">
+                <Filter className="mr-2 h-4 w-4" />
+                <SelectValue placeholder="All Interests" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Interests</SelectItem>
+                {researchInterests.map((interest) => (
+                  <SelectItem key={interest} value={interest}>
+                    {interest}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
         <Tabs defaultValue="people" className="w-full">
           <TabsList className="grid w-full max-w-md grid-cols-2">
@@ -112,7 +154,7 @@ export default function DiscoverPage() {
             </TabsTrigger>
             <TabsTrigger value="conversations">
               <MessageCircle className="mr-2 h-4 w-4" />
-              Active Chats
+              Messages
               {conversations.length > 0 && (
                 <Badge variant="secondary" className="ml-2">{conversations.length}</Badge>
               )}
@@ -121,32 +163,15 @@ export default function DiscoverPage() {
 
           {/* People Tab */}
           <TabsContent value="people" className="space-y-6 mt-6">
-            {/* Search and Filters */}
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search by name, school, or interests..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9"
-                />
+            {/* Results Count */}
+            {!loadingProfiles && (
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  {profiles.length} {profiles.length === 1 ? 'person' : 'people'} found
+                  {selectedInterest && ` in ${selectedInterest}`}
+                </p>
               </div>
-              <Select value={selectedInterest} onValueChange={setSelectedInterest}>
-                <SelectTrigger className="w-full sm:w-[250px]">
-                  <Filter className="mr-2 h-4 w-4" />
-                  <SelectValue placeholder="Filter by interest" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Interests</SelectItem>
-                  {researchInterests.map((interest) => (
-                    <SelectItem key={interest} value={interest}>
-                      {interest}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            )}
 
             {/* Profiles Grid */}
             {loadingProfiles ? (
