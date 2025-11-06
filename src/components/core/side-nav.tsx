@@ -11,6 +11,7 @@ const links = [
   { href: "/drafts", label: "Drafts" },
   { href: "/profiles", label: "Discover People" },
   { href: "/messages", label: "Messages" },
+  { href: "/profile", label: "Profile" },
   { href: "/settings", label: "Settings" }
 ];
 
