@@ -50,23 +50,26 @@ export default function IntroPage() {
         {/* Two Pathways Section */}
         <section className="container pb-24">
           <div className="mx-auto max-w-6xl">
-            <h2 className="text-center text-2xl font-semibold mb-12 text-foreground">
-              Choose Your Path
+            <h2 className="text-center text-3xl font-semibold mb-4 text-foreground">
+              Two Powerful Ways to Network
             </h2>
+            <p className="text-center text-muted-foreground mb-12 max-w-2xl mx-auto">
+              Choose the workflow that fits your needs—or use both!
+            </p>
             
             <div className="grid md:grid-cols-2 gap-8">
               {/* Social & Discovery Path */}
               <Card className="border-2 hover:border-primary/50 hover:shadow-lg transition-all group relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -translate-y-16 translate-x-16 group-hover:scale-150 transition-transform" />
+                <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full -translate-y-16 translate-x-16 group-hover:scale-150 transition-transform" />
                 <CardHeader className="relative z-10">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="p-3 rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors">
-                      <Users className="h-8 w-8 text-primary" />
+                    <div className="p-3 rounded-full bg-blue-500/10 group-hover:bg-blue-500/20 transition-colors">
+                      <Users className="h-8 w-8 text-blue-600 dark:text-blue-400" />
                     </div>
                   </div>
-                  <CardTitle className="text-2xl md:text-3xl">Social & Discovery</CardTitle>
+                  <CardTitle className="text-2xl md:text-3xl">Networking & Discovery</CardTitle>
                   <CardDescription className="text-base">
-                    Build your profile, discover people with shared interests, and start conversations
+                    Build your profile, discover people, and engage in conversations
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6 relative z-10">
@@ -90,14 +93,14 @@ export default function IntroPage() {
                   </ul>
                   
                   {user ? (
-                    <Button className="w-full" size="lg" asChild>
+                    <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" size="lg" asChild>
                       <Link href="/discover">
-                        Explore Discovery Feed
-                        <ArrowRight className="ml-2 h-4 w-4" />
+                        <Users className="mr-2 h-5 w-5" />
+                        Start Networking
                       </Link>
                     </Button>
                   ) : (
-                    <Button className="w-full" size="lg" asChild>
+                    <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" size="lg" asChild>
                       <Link href="/sign-in">
                         Get Started
                         <ArrowRight className="ml-2 h-4 w-4" />
@@ -109,16 +112,16 @@ export default function IntroPage() {
 
               {/* IceBreaker Outreach Path */}
               <Card className="border-2 hover:border-primary/50 hover:shadow-lg transition-all group relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -translate-y-16 translate-x-16 group-hover:scale-150 transition-transform" />
+                <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full -translate-y-16 translate-x-16 group-hover:scale-150 transition-transform" />
                 <CardHeader className="relative z-10">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="p-3 rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors">
-                      <Mail className="h-8 w-8 text-primary" />
+                    <div className="p-3 rounded-full bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors">
+                      <Mail className="h-8 w-8 text-purple-600 dark:text-purple-400" />
                     </div>
                   </div>
-                  <CardTitle className="text-2xl md:text-3xl">AI Outreach</CardTitle>
+                  <CardTitle className="text-2xl md:text-3xl">AI Outreach Tool</CardTitle>
                   <CardDescription className="text-base">
-                    Generate personalized research emails powered by AI and send them through Gmail
+                    Generate personalized research emails with AI and send via Gmail
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6 relative z-10">
@@ -142,14 +145,14 @@ export default function IntroPage() {
                   </ul>
                   
                   {user ? (
-                    <Button className="w-full" size="lg" asChild>
+                    <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white" size="lg" asChild>
                       <Link href="/new">
-                        Create Outreach Campaign
-                        <Send className="ml-2 h-4 w-4" />
+                        <Sparkles className="mr-2 h-5 w-5" />
+                        Use AI Tool
                       </Link>
                     </Button>
                   ) : (
-                    <Button className="w-full" size="lg" asChild>
+                    <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white" size="lg" asChild>
                       <Link href="/sign-in">
                         Get Started
                         <ArrowRight className="ml-2 h-4 w-4" />
@@ -218,19 +221,19 @@ export default function IntroPage() {
                 Join IceBreaker and unlock your networking potential
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex justify-center gap-4">
+            <CardContent className="flex flex-col sm:flex-row justify-center gap-4">
               {user ? (
                 <>
-                  <Button size="lg" asChild>
+                  <Button size="lg" className="bg-blue-600 hover:bg-blue-700 text-white" asChild>
                     <Link href="/discover">
                       <Users className="mr-2 h-5 w-5" />
-                      Discover People
+                      Networking & Discovery
                     </Link>
                   </Button>
-                  <Button size="lg" variant="outline" asChild>
+                  <Button size="lg" className="bg-purple-600 hover:bg-purple-700 text-white" asChild>
                     <Link href="/new">
-                      <Send className="mr-2 h-5 w-5" />
-                      Create Campaign
+                      <Sparkles className="mr-2 h-5 w-5" />
+                      AI Outreach Tool
                     </Link>
                   </Button>
                 </>
