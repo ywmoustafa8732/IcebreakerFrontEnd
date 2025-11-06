@@ -1,13 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
-import { Mail, Send, ArrowLeft } from "lucide-react";
+import { Send, ArrowLeft, Search } from "lucide-react";
+import Link from "next/link";
 
-import { AppShell } from "@/components/core/app-shell";
-import { PageHeader } from "@/components/core/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +19,7 @@ export default function MessagesPage() {
   const { user } = useFirebaseUser();
   const { toast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +38,12 @@ export default function MessagesPage() {
         if (response.ok) {
           const data = await response.json();
           setConversations(data.conversations || []);
+          
+          // Auto-open conversation if specified in URL
+          const conversationId = searchParams.get("conversation");
+          if (conversationId && !selectedConversation) {
+            loadConversation(conversationId);
+          }
         }
       } catch (error) {
         console.error("Failed to fetch conversations:", error);
@@ -63,6 +69,14 @@ export default function MessagesPage() {
       if (response.ok) {
         const data = await response.json();
         setSelectedConversation(data.conversation);
+        
+        // Scroll to bottom
+        setTimeout(() => {
+          const container = document.getElementById("messages-container");
+          if (container) {
+            container.scrollTop = container.scrollHeight;
+          }
+        }, 100);
       }
     } catch (error) {
       console.error("Failed to load conversation:", error);
@@ -76,7 +90,7 @@ export default function MessagesPage() {
     }
   };
 
-  // Send a message in the conversation
+  // Send a message
   const handleSendMessage = async () => {
     if (!user || !selectedConversation || !newMessage.trim()) return;
 
@@ -92,7 +106,7 @@ export default function MessagesPage() {
       });
 
       if (response.ok) {
-        // Add message to local state immediately
+        // Add message optimistically
         const tempMessage: ConversationMessage = {
           id: "temp-" + Date.now(),
           senderId: user.uid,
@@ -111,20 +125,19 @@ export default function MessagesPage() {
         
         // Scroll to bottom
         setTimeout(() => {
-          const messagesContainer = document.getElementById("messages-container");
-          if (messagesContainer) {
-            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+          const container = document.getElementById("messages-container");
+          if (container) {
+            container.scrollTop = container.scrollHeight;
           }
         }, 100);
       } else {
-        const error = await response.json();
-        throw new Error(error.details || "Failed to send message");
+        throw new Error("Failed to send");
       }
     } catch (error) {
       console.error("Error sending message:", error);
       toast({
-        title: "Failed to send message",
-        description: error instanceof Error ? error.message : "Please try again",
+        title: "Failed to send",
+        description: "Please try again",
         variant: "destructive"
       });
     } finally {
@@ -132,174 +145,223 @@ export default function MessagesPage() {
     }
   };
 
-  // View: Conversation List or Thread
+  // Conversation Thread View
   if (selectedConversation) {
-    // Conversation Thread View
     const otherUserId = selectedConversation.participants.find(id => id !== user?.uid);
     const otherUser = otherUserId ? selectedConversation.participantDetails[otherUserId] : null;
 
     return (
-      <AppShell>
-        <div className="flex flex-col h-[calc(100vh-4rem)]">
-          {/* Header */}
-          <div className="border-b pb-4 mb-4">
-            <div className="flex items-center gap-3">
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/20 flex flex-col">
+        {/* Header */}
+        <header className="sticky top-0 z-50 border-b border-border bg-card/95 backdrop-blur-lg">
+          <div className="max-w-2xl mx-auto px-4 py-3">
+            <div className="flex items-center gap-4">
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={() => setSelectedConversation(null)}
               >
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back
+                <ArrowLeft className="h-5 w-5" />
               </Button>
               {otherUser && (
-                <div className="flex items-center gap-2">
-                  <Avatar className="h-8 w-8">
+                <div className="flex items-center gap-3 flex-1">
+                  <Avatar className="h-10 w-10">
                     <AvatarImage src={otherUser.profilePictureUrl} alt={otherUser.name} />
-                    <AvatarFallback>
-                      {otherUser.name.split(" ").map(n => n[0]).join("").toUpperCase()}
+                    <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                      {otherUser.name?.substring(0, 2).toUpperCase() || "??"}
                     </AvatarFallback>
                   </Avatar>
                   <div>
-                    <p className="font-medium">{otherUser.name}</p>
+                    <h2 className="font-semibold">{otherUser.name}</h2>
+                    <p className="text-xs text-muted-foreground">{otherUser.email}</p>
                   </div>
                 </div>
               )}
             </div>
           </div>
+        </header>
 
-          {/* Messages */}
-          <div 
-            id="messages-container"
-            className="flex-1 overflow-y-auto space-y-4 mb-4"
-          >
-            {loadingConversation ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              </div>
-            ) : (
-              selectedConversation.messages.map((msg) => {
-                const isMe = msg.senderId === user?.uid;
+        {/* Messages */}
+        <div
+          id="messages-container"
+          className="flex-1 overflow-y-auto px-4 py-6 max-w-2xl mx-auto w-full"
+        >
+          {loadingConversation ? (
+            <div className="flex justify-center py-12">
+              <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full"></div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {selectedConversation.messages.map((message) => {
+                const isMe = message.senderId === user?.uid;
                 return (
-                  <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
-                    <div className={`flex gap-2 max-w-[70%] ${isMe ? "flex-row-reverse" : "flex-row"}`}>
+                  <div
+                    key={message.id}
+                    className={`flex gap-3 ${isMe ? "flex-row-reverse" : ""}`}
+                  >
+                    {!isMe && (
                       <Avatar className="h-8 w-8 flex-shrink-0">
-                        <AvatarImage src={msg.senderProfilePicture} alt={msg.senderName} />
-                        <AvatarFallback className="text-xs">
-                          {msg.senderName.split(" ").map(n => n[0]).join("").toUpperCase()}
+                        <AvatarImage src={message.senderProfilePicture} />
+                        <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
+                          {message.senderName?.substring(0, 2).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
-                      <div className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-                        <div
-                          className={`rounded-lg p-3 ${
-                            isMe
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted text-foreground"
-                          }`}
-                        >
-                          <p className="text-sm whitespace-pre-wrap">{msg.message}</p>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {formatDistanceToNow(new Date(msg.timestamp), { addSuffix: true })}
-                        </p>
+                    )}
+                    <div className={`flex flex-col ${isMe ? "items-end" : ""} max-w-[70%]`}>
+                      <div
+                        className={`px-4 py-2 rounded-2xl ${
+                          isMe
+                            ? "bg-blue-600 text-white"
+                            : "bg-muted"
+                        }`}
+                      >
+                        <p className="text-sm leading-relaxed">{message.message}</p>
                       </div>
+                      <p className="text-xs text-muted-foreground mt-1 px-2">
+                        {formatDistanceToNow(new Date(message.timestamp), { addSuffix: true })}
+                      </p>
                     </div>
                   </div>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          )}
+        </div>
 
-          {/* Message Input */}
-          <div className="border-t pt-4">
-            <div className="flex gap-2">
+        {/* Message Input */}
+        <div className="border-t border-border bg-card/95 backdrop-blur-lg sticky bottom-0">
+          <div className="max-w-2xl mx-auto px-4 py-4">
+            <div className="flex gap-3">
               <Textarea
+                placeholder="Type a message..."
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
-                placeholder="Type your message..."
-                rows={3}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     handleSendMessage();
                   }
                 }}
+                rows={1}
+                className="resize-none min-h-[44px] max-h-[120px]"
               />
               <Button
-                onClick={handleSendMessage}
-                disabled={sending || !newMessage.trim()}
                 size="icon"
-                className="self-end"
+                onClick={handleSendMessage}
+                disabled={!newMessage.trim() || sending}
+                className="flex-shrink-0 h-11 w-11 rounded-full bg-blue-600 hover:bg-blue-700"
               >
-                <Send className="w-4 h-4" />
+                <Send className="h-5 w-5" />
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground mt-2">
-              Press Enter to send, Shift+Enter for new line
-            </p>
           </div>
         </div>
-      </AppShell>
+      </div>
     );
   }
 
   // Conversation List View
   return (
-    <AppShell>
-      <div className="space-y-6">
-        <PageHeader
-          title="Messages"
-          description="Your conversations with other researchers"
-        />
+    <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
+      {/* Header */}
+      <header className="sticky top-0 z-50 border-b border-border bg-card/95 backdrop-blur-lg">
+        <div className="max-w-2xl mx-auto px-4 py-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => router.push("/discover")}
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+              <div>
+                <h1 className="font-semibold text-lg">Messages</h1>
+                <p className="text-xs text-muted-foreground">
+                  {conversations.length} {conversations.length === 1 ? 'conversation' : 'conversations'}
+                </p>
+              </div>
+            </div>
+            <Button variant="ghost" size="icon" className="rounded-full" asChild>
+              <Link href="/profile">
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
+                    {user?.email?.substring(0, 2).toUpperCase() || "ME"}
+                  </AvatarFallback>
+                </Avatar>
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </header>
 
+      {/* Content */}
+      <main className="max-w-2xl mx-auto px-4 py-6 pb-24">
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <Card key={i} className="animate-pulse">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-muted" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-muted rounded w-1/3" />
+                      <div className="h-3 bg-muted rounded w-2/3" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         ) : conversations.length === 0 ? (
           <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              <Mail className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>No conversations yet.</p>
-              <p className="mt-2">
-                Go to{" "}
-                <Button
-                  variant="link"
-                  className="p-0 h-auto"
-                  onClick={() => router.push("/profiles")}
-                >
-                  Discover People
-                </Button>{" "}
-                to find researchers and break the ice!
+            <CardContent className="flex flex-col items-center justify-center py-16">
+              <div className="w-16 h-16 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
+                <Send className="h-8 w-8 text-blue-600" />
+              </div>
+              <h3 className="text-lg font-semibold mb-2">No messages yet</h3>
+              <p className="text-sm text-muted-foreground text-center max-w-sm mb-6">
+                Start a conversation by breaking the ice with someone!
               </p>
+              <Button asChild className="bg-blue-600 hover:bg-blue-700">
+                <Link href="/discover">
+                  <Search className="mr-2 h-4 w-4" />
+                  Find Researchers
+                </Link>
+              </Button>
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-3">
             {conversations.map((conversation) => (
               <Card
                 key={conversation.id}
-                className="cursor-pointer hover:border-primary/50 transition-all"
+                className="cursor-pointer hover:border-blue-500/50 hover:shadow-md transition-all"
                 onClick={() => loadConversation(conversation.id)}
               >
-                <CardHeader className="pb-3">
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-12 w-12">
-                      <AvatarImage src={conversation.otherUserPicture} alt={conversation.otherUserName} />
-                      <AvatarFallback>
-                        {conversation.otherUserName.split(" ").map(n => n[0]).join("").toUpperCase()}
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-4">
+                    <Avatar className="h-12 w-12 ring-2 ring-background">
+                      <AvatarImage
+                        src={conversation.otherUser.profilePictureUrl}
+                        alt={conversation.otherUser.name}
+                      />
+                      <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                        {conversation.otherUser.name?.substring(0, 2).toUpperCase() || "??"}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <CardTitle className="text-base">{conversation.otherUserName}</CardTitle>
+                      <div className="flex items-center justify-between mb-1">
+                        <h3 className="font-semibold truncate">
+                          {conversation.otherUser.name}
+                        </h3>
                         {conversation.unreadCount > 0 && (
-                          <Badge variant="default" className="text-xs">
-                            {conversation.unreadCount} new
+                          <Badge className="ml-2 bg-blue-600">
+                            {conversation.unreadCount}
                           </Badge>
                         )}
                       </div>
-                      <p className="text-sm text-muted-foreground truncate mt-1">
+                      <p className="text-sm text-muted-foreground truncate">
                         {conversation.lastMessage}
                       </p>
                       <p className="text-xs text-muted-foreground mt-1">
@@ -307,13 +369,37 @@ export default function MessagesPage() {
                       </p>
                     </div>
                   </div>
-                </CardHeader>
+                </CardContent>
               </Card>
             ))}
           </div>
         )}
-      </div>
-    </AppShell>
+      </main>
+
+      {/* Bottom Navigation - Mobile */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-card border-t border-border sm:hidden z-40">
+        <div className="flex justify-around py-3">
+          <Link href="/discover" className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
+            <Search className="h-6 w-6" />
+            <span className="text-xs font-medium">Discover</span>
+          </Link>
+          <Link href="/messages" className="flex flex-col items-center gap-1 text-blue-600">
+            <div className="relative">
+              <Send className="h-6 w-6" />
+              {conversations.some(c => c.unreadCount > 0) && (
+                <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full" />
+              )}
+            </div>
+            <span className="text-xs font-medium">Messages</span>
+          </Link>
+          <Link href="/profile" className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
+            <Avatar className="h-6 w-6">
+              <AvatarFallback className="text-xs">ME</AvatarFallback>
+            </Avatar>
+            <span className="text-xs font-medium">Profile</span>
+          </Link>
+        </div>
+      </nav>
+    </div>
   );
 }
-
