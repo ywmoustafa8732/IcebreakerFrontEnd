@@ -105,17 +105,17 @@ export async function POST(request: Request) {
     }
 
     // Create new conversation
-    const conversationRef = await adminDb.collection("conversations").add({
+    const conversationData = {
       participants: [userId, otherUserId],
       participantDetails: {
         [userId]: {
           name: userProfile.name,
-          profilePictureUrl: userProfile.profilePictureUrl,
+          profilePictureUrl: userProfile.profilePictureUrl || null,
           email: userProfile.email
         },
         [otherUserId]: {
           name: otherUserProfile.name,
-          profilePictureUrl: otherUserProfile.profilePictureUrl,
+          profilePictureUrl: otherUserProfile.profilePictureUrl || null,
           email: otherUserProfile.email
         }
       },
@@ -126,22 +126,35 @@ export async function POST(request: Request) {
         [userId]: 0,
         [otherUserId]: 1
       }
+    };
+
+    console.log("[conversations/start] Creating new conversation:", {
+      participants: conversationData.participants,
+      lastMessage: conversationData.lastMessage,
+      participantNames: {
+        [userId]: userProfile.name,
+        [otherUserId]: otherUserProfile.name
+      }
     });
 
+    const conversationRef = await adminDb.collection("conversations").add(conversationData);
+
     // Add initial message
+    const messageData = {
+      senderId: userId,
+      senderName: userProfile.name,
+      senderProfilePicture: userProfile.profilePictureUrl || null,
+      message: initialMessage.trim(),
+      timestamp: new Date().toISOString()
+    };
+
     await adminDb
       .collection("conversations")
       .doc(conversationRef.id)
       .collection("messages")
-      .add({
-        senderId: userId,
-        senderName: userProfile.name,
-        senderProfilePicture: userProfile.profilePictureUrl,
-        message: initialMessage.trim(),
-        timestamp: new Date().toISOString()
-      });
+      .add(messageData);
 
-    console.log("[conversations/start] New conversation created:", conversationRef.id);
+    console.log("[conversations/start] New conversation created:", conversationRef.id, "with message");
 
     return NextResponse.json({
       success: true,

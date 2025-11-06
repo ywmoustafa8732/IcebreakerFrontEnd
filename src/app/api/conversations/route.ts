@@ -18,11 +18,15 @@ export async function GET(request: Request) {
       );
     }
 
+    console.log("[conversations] Fetching conversations for user:", userId);
+
     // Query conversations where user is a participant
     const snapshot = await adminDb
       .collection("conversations")
       .where("participants", "array-contains", userId)
       .get();
+
+    console.log("[conversations] Found", snapshot.size, "conversations");
 
     if (snapshot.empty) {
       return NextResponse.json({ conversations: [] });
@@ -33,12 +37,26 @@ export async function GET(request: Request) {
     for (const doc of snapshot.docs) {
       const data = doc.data();
       
+      console.log("[conversations] Processing conversation:", doc.id, {
+        participants: data.participants,
+        lastMessage: data.lastMessage?.substring(0, 50),
+        unreadCount: data.unreadCount
+      });
+      
       // Get the other participant's ID
       const otherUserId = data.participants.find((id: string) => id !== userId);
       
-      if (!otherUserId) continue;
+      if (!otherUserId) {
+        console.log("[conversations] No other user found in conversation:", doc.id);
+        continue;
+      }
 
       const otherUserDetails = data.participantDetails?.[otherUserId];
+
+      if (!otherUserDetails) {
+        console.log("[conversations] No details found for other user:", otherUserId);
+        continue;
+      }
 
       conversations.push({
         id: doc.id,
@@ -51,10 +69,12 @@ export async function GET(request: Request) {
       });
     }
 
-    // Sort by most recent
+    // Sort by most recent first
     conversations.sort((a, b) => 
       new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
     );
+
+    console.log("[conversations] Returning", conversations.length, "conversations");
 
     return NextResponse.json({ conversations });
   } catch (error) {

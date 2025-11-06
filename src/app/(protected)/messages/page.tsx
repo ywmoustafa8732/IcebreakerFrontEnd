@@ -37,16 +37,21 @@ export default function MessagesPage() {
         const response = await fetch(`/api/conversations?userId=${user.uid}`);
         if (response.ok) {
           const data = await response.json();
+          console.log("[MessagesPage] Fetched conversations:", data.conversations?.length || 0);
+          console.log("[MessagesPage] Conversations:", data.conversations);
           setConversations(data.conversations || []);
           
           // Auto-open conversation if specified in URL
           const conversationId = searchParams.get("conversation");
           if (conversationId && !selectedConversation) {
+            console.log("[MessagesPage] Auto-opening conversation:", conversationId);
             loadConversation(conversationId);
           }
+        } else {
+          console.error("[MessagesPage] Failed to fetch conversations:", await response.text());
         }
       } catch (error) {
-        console.error("Failed to fetch conversations:", error);
+        console.error("[MessagesPage] Error fetching conversations:", error);
       } finally {
         setLoading(false);
       }
@@ -333,45 +338,52 @@ export default function MessagesPage() {
           </Card>
         ) : (
           <div className="space-y-3">
-            {conversations.map((conversation) => (
-              <Card
-                key={conversation.id}
-                className="cursor-pointer hover:border-blue-500/50 hover:shadow-md transition-all"
-                onClick={() => loadConversation(conversation.id)}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-4">
-                    <Avatar className="h-12 w-12 ring-2 ring-background">
-                      <AvatarImage
-                        src={conversation.otherUser.profilePictureUrl}
-                        alt={conversation.otherUser.name}
-                      />
-                      <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                        {conversation.otherUser.name?.substring(0, 2).toUpperCase() || "??"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <h3 className="font-semibold truncate">
-                          {conversation.otherUser.name}
-                        </h3>
-                        {conversation.unreadCount > 0 && (
-                          <Badge className="ml-2 bg-blue-600">
-                            {conversation.unreadCount}
-                          </Badge>
-                        )}
+            {conversations.map((conversation) => {
+              const hasUnread = conversation.unreadCount > 0;
+              return (
+                <Card
+                  key={conversation.id}
+                  className={`cursor-pointer hover:border-blue-500/50 hover:shadow-md transition-all ${
+                    hasUnread ? "border-blue-500/30 bg-blue-500/5" : ""
+                  }`}
+                  onClick={() => loadConversation(conversation.id)}
+                >
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-4">
+                      <Avatar className="h-12 w-12 ring-2 ring-background">
+                        <AvatarImage
+                          src={conversation.otherUserPicture}
+                          alt={conversation.otherUserName}
+                        />
+                        <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                          {conversation.otherUserName?.substring(0, 2).toUpperCase() || "??"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className={`truncate ${hasUnread ? "font-bold" : "font-semibold"}`}>
+                            {conversation.otherUserName}
+                          </h3>
+                          {hasUnread && (
+                            <Badge className="ml-2 bg-blue-600">
+                              {conversation.unreadCount}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className={`text-sm truncate ${
+                          hasUnread ? "text-foreground font-semibold" : "text-muted-foreground"
+                        }`}>
+                          {conversation.lastMessage}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {formatDistanceToNow(new Date(conversation.lastMessageAt), { addSuffix: true })}
+                        </p>
                       </div>
-                      <p className="text-sm text-muted-foreground truncate">
-                        {conversation.lastMessage}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {formatDistanceToNow(new Date(conversation.lastMessageAt), { addSuffix: true })}
-                      </p>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </main>
