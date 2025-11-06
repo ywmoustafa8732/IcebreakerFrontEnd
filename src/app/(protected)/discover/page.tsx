@@ -192,6 +192,40 @@ export default function DiscoverPage() {
     }
   };
 
+  const handleDeletePost = async (postId: string) => {
+    if (!user) return;
+
+    if (!confirm("Are you sure you want to delete this post? This action cannot be undone.")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/posts/${postId}/delete`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.uid })
+      });
+
+      if (response.ok) {
+        setPosts(posts.filter(post => post.id !== postId));
+        toast({
+          title: "Post deleted",
+          description: "Your post has been removed"
+        });
+      } else {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to delete post");
+      }
+    } catch (error) {
+      console.error("Error deleting post:", error);
+      toast({
+        title: "Failed to delete post",
+        description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive"
+      });
+    }
+  };
+
   const researchInterests = [
     "Machine Learning",
     "Artificial Intelligence",
@@ -509,6 +543,16 @@ export default function DiscoverPage() {
                               {formatDistanceToNow(new Date(post.timestamp), { addSuffix: true })}
                             </p>
                           </div>
+                          {post.userId === user?.uid && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDeletePost(post.id)}
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            >
+                              Delete
+                            </Button>
+                          )}
                         </div>
 
                         <div className="px-4 pb-3">

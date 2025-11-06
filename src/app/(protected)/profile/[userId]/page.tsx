@@ -219,6 +219,42 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
     }
   };
 
+  const handleDeletePost = async (postId: string) => {
+    if (!user) return;
+
+    // Confirm deletion
+    if (!confirm("Are you sure you want to delete this post? This action cannot be undone.")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/posts/${postId}/delete`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.uid })
+      });
+
+      if (response.ok) {
+        // Remove post from local state
+        setPosts(posts.filter(post => post.id !== postId));
+        toast({
+          title: "Post deleted",
+          description: "Your post has been removed"
+        });
+      } else {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to delete post");
+      }
+    } catch (error) {
+      console.error("Error deleting post:", error);
+      toast({
+        title: "Failed to delete post",
+        description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive"
+      });
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-background to-muted/20 flex items-center justify-center">
@@ -463,6 +499,16 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                             {formatDistanceToNow(new Date(post.timestamp), { addSuffix: true })}
                           </p>
                         </div>
+                        {isOwnProfile && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeletePost(post.id)}
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                          >
+                            Delete
+                          </Button>
+                        )}
                       </div>
                       
                       <p className="text-sm leading-relaxed whitespace-pre-wrap mb-4">
