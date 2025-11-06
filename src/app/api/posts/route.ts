@@ -18,6 +18,8 @@ export async function GET(request: Request) {
       );
     }
 
+    console.log("[posts] Fetching posts for userId:", userId);
+
     const postsSnapshot = await adminDb
       .collection("posts")
       .where("userId", "==", userId)
@@ -25,10 +27,14 @@ export async function GET(request: Request) {
       .limit(50)
       .get();
 
+    console.log("[posts] Query returned", postsSnapshot.size, "posts");
+
     const posts: Post[] = postsSnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
     } as Post));
+
+    console.log("[posts] Returning posts:", posts.length);
 
     return NextResponse.json({ posts });
   } catch (error) {

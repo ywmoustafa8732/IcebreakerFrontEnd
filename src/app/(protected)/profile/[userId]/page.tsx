@@ -63,13 +63,18 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
     const fetchPosts = async () => {
       setLoadingPosts(true);
       try {
+        console.log("[ProfilePage] Fetching posts for userId:", params.userId);
         const response = await fetch(`/api/posts?userId=${params.userId}`);
         if (response.ok) {
           const data = await response.json();
+          console.log("[ProfilePage] Fetched posts:", data.posts?.length || 0);
+          console.log("[ProfilePage] Posts data:", data.posts);
           setPosts(data.posts || []);
+        } else {
+          console.error("[ProfilePage] Failed to fetch posts:", await response.text());
         }
       } catch (error) {
-        console.error("Failed to fetch posts:", error);
+        console.error("[ProfilePage] Error fetching posts:", error);
       } finally {
         setLoadingPosts(false);
       }

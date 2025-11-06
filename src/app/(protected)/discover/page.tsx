@@ -700,7 +700,7 @@ export default function DiscoverPage() {
       </nav>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block fixed right-8 top-24 w-72 space-y-4">
+      <aside className="hidden lg:block fixed right-8 top-32 w-72 space-y-4">
         <Card>
           <CardContent className="p-4">
             <h3 className="font-semibold mb-3">Quick Actions</h3>
