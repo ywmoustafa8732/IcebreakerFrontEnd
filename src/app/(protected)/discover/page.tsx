@@ -239,14 +239,18 @@ export default function DiscoverPage() {
                 <CardContent className="p-0">
                   <div className="p-6">
                     <div className="flex items-start gap-4">
-                      <Avatar className="h-14 w-14 ring-2 ring-background">
-                        <AvatarImage src={profile.profilePictureUrl} alt={profile.name} />
-                        <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                          {profile.name?.substring(0, 2).toUpperCase() || "??"}
-                        </AvatarFallback>
-                      </Avatar>
+                      <Link href={`/profile/${profile.userId}`}>
+                        <Avatar className="h-14 w-14 ring-2 ring-background cursor-pointer hover:ring-blue-500 transition-all">
+                          <AvatarImage src={profile.profilePictureUrl} alt={profile.name} />
+                          <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                            {profile.name?.substring(0, 2).toUpperCase() || "??"}
+                          </AvatarFallback>
+                        </Avatar>
+                      </Link>
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-lg truncate">{profile.name}</h3>
+                        <Link href={`/profile/${profile.userId}`} className="hover:underline">
+                          <h3 className="font-semibold text-lg truncate">{profile.name}</h3>
+                        </Link>
                         <p className="text-sm text-muted-foreground truncate">
                           {profile.school || "Student"}
                           {profile.educationLevel && ` • ${profile.educationLevel}`}

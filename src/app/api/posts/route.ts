@@ -47,7 +47,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { userId, content } = body;
+    const { userId, content, imageUrl } = body;
 
     if (!userId || !content) {
       return NextResponse.json(
@@ -72,9 +72,11 @@ export async function POST(request: Request) {
       userName: userProfile?.name || "Anonymous",
       userProfilePicture: userProfile?.profilePictureUrl,
       content: content.trim(),
+      imageUrl: imageUrl || null,
       timestamp: new Date().toISOString(),
       likes: 0,
-      likedBy: []
+      likedBy: [],
+      comments: []
     };
 
     const postRef = await adminDb.collection("posts").add(postData);

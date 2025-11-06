@@ -17,6 +17,12 @@ export async function POST(request: Request) {
       );
     }
 
+    // Allow self-messaging for testing purposes
+    console.log("[conversations/start] Starting conversation between:", userId, "and", otherUserId);
+    if (userId === otherUserId) {
+      console.log("[conversations/start] Self-messaging enabled for testing");
+    }
+
     // Check if conversation already exists between these users
     const existingConversations = await adminDb
       .collection("conversations")
