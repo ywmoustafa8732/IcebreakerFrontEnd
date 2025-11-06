@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Heart, MessageCircle, Bookmark, ArrowLeft, Send, Filter, Users, FileText } from "lucide-react";
+import { Search, Heart, MessageCircle, Bookmark, ArrowLeft, Send, Filter, Users, FileText, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
+import { signOut as firebaseSignOut } from "firebase/auth";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -14,11 +15,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
+import { getFirebaseAuth } from "@/lib/firebase-client";
 import type { UserProfile } from "@/types/profile";
 import type { Post } from "@/types/post";
 
 export default function DiscoverPage() {
-  const { user, signOut } = useFirebaseUser();
+  const { user } = useFirebaseUser();
   const { toast } = useToast();
   const router = useRouter();
   
@@ -221,6 +223,21 @@ export default function DiscoverPage() {
       toast({
         title: "Failed to delete post",
         description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      const auth = getFirebaseAuth();
+      await firebaseSignOut(auth);
+      router.replace("/intro");
+    } catch (error) {
+      console.error("Sign-out failed:", error);
+      toast({
+        title: "Failed to sign out",
+        description: "Please try again",
         variant: "destructive"
       });
     }
@@ -763,6 +780,14 @@ export default function DiscoverPage() {
                 <Link href="/intro">
                   Back to Home
                 </Link>
+              </Button>
+              <Button 
+                variant="outline" 
+                className="w-full justify-start text-destructive hover:text-destructive hover:bg-destructive/10" 
+                onClick={handleSignOut}
+              >
+                <LogOut className="h-4 w-4 mr-2" />
+                Sign Out
               </Button>
             </div>
           </CardContent>
