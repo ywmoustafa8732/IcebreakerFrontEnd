@@ -18,7 +18,7 @@ export default function SignInPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && user) {
-      router.replace("/new");
+      router.replace("/onboarding");
     }
   }, [user, authLoading, router]);
 
@@ -51,7 +51,7 @@ export default function SignInPage() {
         body: JSON.stringify({ idToken: await credential.user.getIdToken() })
       });
 
-      router.replace("/new");
+      router.replace("/onboarding");
     } catch (err) {
       console.error("Sign-in failed", err);
       setError("We couldn’t sign you in. Please try again.");
