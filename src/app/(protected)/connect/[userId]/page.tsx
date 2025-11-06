@@ -76,13 +76,15 @@ export default function ConnectPage({ params }: ConnectPageProps) {
         });
         router.push(`/messages?conversation=${data.conversationId}`);
       } else {
-        throw new Error("Failed to send message");
+        const errorData = await response.json();
+        console.error("Failed to send message:", errorData);
+        throw new Error(errorData.error || "Failed to send message");
       }
     } catch (error) {
       console.error("Error sending message:", error);
       toast({
         title: "Failed to send message",
-        description: "Please try again",
+        description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
       });
     } finally {
@@ -149,8 +151,8 @@ export default function ConnectPage({ params }: ConnectPageProps) {
               <h2 className="text-2xl font-bold mb-1">{profile.name}</h2>
               <p className="text-muted-foreground mb-3">{profile.email}</p>
               <div className="flex flex-wrap gap-2 justify-center mb-4">
-                {profile.school && (
-                  <Badge variant="secondary">{profile.school}</Badge>
+                {profile.currentSchool && (
+                  <Badge variant="secondary">{profile.currentSchool}</Badge>
                 )}
                 {profile.educationLevel && (
                   <Badge variant="outline">{profile.educationLevel}</Badge>

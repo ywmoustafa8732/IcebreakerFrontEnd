@@ -49,7 +49,10 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { userId, content, imageUrl } = body;
 
+    console.log("[posts] Creating post for user:", userId, "with content length:", content?.length);
+
     if (!userId || !content) {
+      console.error("[posts] Missing required fields:", { userId: !!userId, content: !!content });
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
@@ -59,6 +62,7 @@ export async function POST(request: Request) {
     // Get user profile for name and picture
     const userDoc = await adminDb.collection("users").doc(userId).get();
     if (!userDoc.exists) {
+      console.error("[posts] User not found:", userId);
       return NextResponse.json(
         { error: "User not found" },
         { status: 404 }
@@ -66,6 +70,16 @@ export async function POST(request: Request) {
     }
 
     const userProfile = userDoc.data()?.profile;
+    
+    if (!userProfile) {
+      console.error("[posts] User profile not found for user:", userId);
+      return NextResponse.json(
+        { error: "User profile not found. Please create your profile first." },
+        { status: 404 }
+      );
+    }
+    
+    console.log("[posts] User profile loaded:", { name: userProfile.name, email: userProfile.email });
 
     const postData = {
       userId,

@@ -92,7 +92,7 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         formData.append("file", postImage);
         formData.append("userId", user.uid);
 
-        const uploadResponse = await fetch("/api/profile/picture", {
+        const uploadResponse = await fetch("/api/posts/upload-image", {
           method: "POST",
           body: formData
         });
@@ -100,6 +100,8 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         if (uploadResponse.ok) {
           const uploadData = await uploadResponse.json();
           imageUrl = uploadData.url;
+        } else {
+          console.error("Failed to upload image:", await uploadResponse.text());
         }
         setUploadingImage(false);
       }
@@ -124,13 +126,15 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
           description: "Your research post has been shared"
         });
       } else {
-        throw new Error("Failed to create post");
+        const errorData = await response.json();
+        console.error("Failed to create post:", errorData);
+        throw new Error(errorData.error || "Failed to create post");
       }
     } catch (error) {
       console.error("Error creating post:", error);
       toast({
         title: "Failed to create post",
-        description: "Please try again",
+        description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
       });
     } finally {
@@ -270,10 +274,10 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
               
               {/* Info Pills */}
               <div className="flex flex-wrap gap-2 justify-center mb-4">
-                {profile.school && (
+                {profile.currentSchool && (
                   <Badge variant="secondary" className="flex items-center gap-1">
                     <GraduationCap className="h-3 w-3" />
-                    {profile.school}
+                    {profile.currentSchool}
                   </Badge>
                 )}
                 {profile.educationLevel && (

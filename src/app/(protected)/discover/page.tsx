@@ -252,7 +252,7 @@ export default function DiscoverPage() {
                           <h3 className="font-semibold text-lg truncate">{profile.name}</h3>
                         </Link>
                         <p className="text-sm text-muted-foreground truncate">
-                          {profile.school || "Student"}
+                          {profile.currentSchool || "Student"}
                           {profile.educationLevel && ` • ${profile.educationLevel}`}
                         </p>
                         {profile.graduationYear && (
