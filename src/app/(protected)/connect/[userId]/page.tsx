@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, MessageCircle } from "lucide-react";
+import { ArrowLeft, Send } from "lucide-react";
+import Link from "next/link";
 
-import { AppShell } from "@/components/core/app-shell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,134 +92,137 @@ export default function ConnectPage({ params }: ConnectPageProps) {
 
   if (loading) {
     return (
-      <AppShell>
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full"></div>
-        </div>
-      </AppShell>
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/20 flex items-center justify-center">
+        <div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full"></div>
+      </div>
     );
   }
 
   if (!profile) {
     return (
-      <AppShell>
-        <Card>
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/20 flex items-center justify-center">
+        <Card className="max-w-md">
           <CardContent className="py-12 text-center">
-            <p className="text-lg font-medium">Profile not found</p>
-            <Button className="mt-4" onClick={() => router.back()}>
-              Go Back
+            <p className="text-lg font-medium mb-4">Profile not found</p>
+            <Button onClick={() => router.push("/discover")}>
+              Back to Discover
             </Button>
           </CardContent>
         </Card>
-      </AppShell>
+      </div>
     );
   }
 
   return (
-    <AppShell>
-      <div className="max-w-3xl mx-auto space-y-6">
-        <Button variant="ghost" onClick={() => router.back()}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Discover
-        </Button>
+    <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
+      {/* Header */}
+      <header className="sticky top-0 z-50 border-b border-border bg-card/95 backdrop-blur-lg">
+        <div className="max-w-2xl mx-auto px-4 py-3">
+          <div className="flex items-center gap-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => router.push("/discover")}
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <h1 className="font-semibold">{profile.name}</h1>
+              <p className="text-xs text-muted-foreground">Break the Ice</p>
+            </div>
+          </div>
+        </div>
+      </header>
 
-        {/* Profile Preview */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-4">
-              <Avatar className="h-20 w-20">
+      {/* Content */}
+      <main className="max-w-2xl mx-auto px-4 py-6 pb-24">
+        {/* Profile Card */}
+        <Card className="mb-6">
+          <CardContent className="p-6">
+            <div className="flex flex-col items-center text-center mb-6">
+              <Avatar className="h-24 w-24 mb-4 ring-4 ring-background shadow-lg">
                 <AvatarImage src={profile.profilePictureUrl} alt={profile.name} />
-                <AvatarFallback>
+                <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-2xl">
                   {profile.name?.substring(0, 2).toUpperCase() || "??"}
                 </AvatarFallback>
               </Avatar>
-              <div className="flex-1">
-                <CardTitle className="text-2xl">{profile.name}</CardTitle>
-                <p className="text-muted-foreground mt-1">{profile.email}</p>
-                <div className="flex gap-2 mt-2">
-                  {profile.school && (
-                    <Badge variant="secondary">{profile.school}</Badge>
-                  )}
-                  {profile.educationLevel && (
-                    <Badge variant="outline">{profile.educationLevel}</Badge>
-                  )}
-                </div>
+              <h2 className="text-2xl font-bold mb-1">{profile.name}</h2>
+              <p className="text-muted-foreground mb-3">{profile.email}</p>
+              <div className="flex flex-wrap gap-2 justify-center mb-4">
+                {profile.school && (
+                  <Badge variant="secondary">{profile.school}</Badge>
+                )}
+                {profile.educationLevel && (
+                  <Badge variant="outline">{profile.educationLevel}</Badge>
+                )}
+                {profile.graduationYear && (
+                  <Badge variant="outline">Class of {profile.graduationYear}</Badge>
+                )}
               </div>
             </div>
-          </CardHeader>
 
-          {(profile.researchInterests || profile.researchDescription) && (
-            <CardContent className="space-y-4">
-              {profile.researchInterests && profile.researchInterests.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium mb-2">Research Interests</p>
-                  <div className="flex flex-wrap gap-2">
-                    {profile.researchInterests.map((interest, idx) => (
-                      <Badge key={idx} variant="outline">
-                        {interest}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
+            {profile.researchDescription && (
+              <div className="mb-6">
+                <h3 className="font-semibold mb-2">About</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {profile.researchDescription}
+                </p>
+              </div>
+            )}
 
-              {profile.researchDescription && (
-                <div>
-                  <p className="text-sm font-medium mb-2">About</p>
-                  <p className="text-sm text-muted-foreground">
-                    {profile.researchDescription}
-                  </p>
+            {profile.researchInterests && profile.researchInterests.length > 0 && (
+              <div>
+                <h3 className="font-semibold mb-3">Research Interests</h3>
+                <div className="flex flex-wrap gap-2">
+                  {profile.researchInterests.map((interest, idx) => (
+                    <Badge key={idx} variant="secondary" className="text-sm">
+                      #{interest.toLowerCase().replace(/\s+/g, '')}
+                    </Badge>
+                  ))}
                 </div>
-              )}
-            </CardContent>
-          )}
+              </div>
+            )}
+          </CardContent>
         </Card>
 
         {/* Message Composer */}
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <MessageCircle className="h-5 w-5" />
-              Break the Ice
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-6 space-y-4">
             <div>
-              <label className="text-sm font-medium mb-2 block">
-                Your Message
-              </label>
-              <Textarea
-                placeholder="Introduce yourself and why you'd like to connect..."
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                rows={6}
-                className="resize-none"
-              />
-              <p className="text-xs text-muted-foreground mt-2">
-                Tip: Mention shared interests or ask an engaging question!
+              <h3 className="font-semibold mb-2">Send a Message</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                Introduce yourself and start a conversation with {profile.name?.split(' ')[0]}
               </p>
             </div>
 
-            <div className="flex gap-3">
-              <Button
-                onClick={handleSendMessage}
-                disabled={!message.trim() || sending}
-                className="flex-1"
-              >
-                {sending ? "Sending..." : "Send Message"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => router.back()}
-                disabled={sending}
-              >
-                Cancel
-              </Button>
+            <Textarea
+              placeholder={`Hi ${profile.name?.split(' ')[0]}, I noticed we share similar research interests...`}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              rows={6}
+              className="resize-none"
+            />
+
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>{message.length} characters</span>
+              <span>Tip: Mention shared interests!</span>
             </div>
+
+            <Button
+              onClick={handleSendMessage}
+              disabled={!message.trim() || sending}
+              className="w-full"
+              size="lg"
+            >
+              <Send className="mr-2 h-4 w-4" />
+              {sending ? "Sending..." : "Send Message"}
+            </Button>
           </CardContent>
         </Card>
-      </div>
-    </AppShell>
+      </main>
+
+      {/* Mobile Bottom Padding */}
+      <div className="h-20 sm:hidden" />
+    </div>
   );
 }
-
