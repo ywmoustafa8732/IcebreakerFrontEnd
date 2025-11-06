@@ -152,7 +152,14 @@ export default function MessagesPage() {
 
   // Conversation Thread View
   if (selectedConversation) {
-    const otherUserId = selectedConversation.participants.find(id => id !== user?.uid);
+    // Handle self-messaging: if no different user found, use the current user
+    let otherUserId = selectedConversation.participants.find(id => id !== user?.uid);
+    const isSelfMessaging = !otherUserId || otherUserId === user?.uid;
+    
+    if (!otherUserId) {
+      otherUserId = user?.uid;
+    }
+    
     const otherUser = otherUserId ? selectedConversation.participantDetails[otherUserId] : null;
 
     return (
@@ -177,7 +184,12 @@ export default function MessagesPage() {
                     </AvatarFallback>
                   </Avatar>
                   <div>
-                    <h2 className="font-semibold">{otherUser.name}</h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-semibold">{otherUser.name}</h2>
+                      {isSelfMessaging && (
+                        <Badge variant="secondary" className="text-xs">You</Badge>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground">{otherUser.email}</p>
                   </div>
                 </div>
@@ -340,6 +352,7 @@ export default function MessagesPage() {
           <div className="space-y-3">
             {conversations.map((conversation) => {
               const hasUnread = conversation.unreadCount > 0;
+              const isSelfConversation = conversation.otherUserId === user?.uid;
               return (
                 <Card
                   key={conversation.id}
@@ -361,11 +374,16 @@ export default function MessagesPage() {
                       </Avatar>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <h3 className={`truncate ${hasUnread ? "font-bold" : "font-semibold"}`}>
-                            {conversation.otherUserName}
-                          </h3>
+                          <div className="flex items-center gap-2 truncate">
+                            <h3 className={`truncate ${hasUnread ? "font-bold" : "font-semibold"}`}>
+                              {conversation.otherUserName}
+                            </h3>
+                            {isSelfConversation && (
+                              <Badge variant="outline" className="text-xs flex-shrink-0">You</Badge>
+                            )}
+                          </div>
                           {hasUnread && (
-                            <Badge className="ml-2 bg-blue-600">
+                            <Badge className="ml-2 bg-blue-600 flex-shrink-0">
                               {conversation.unreadCount}
                             </Badge>
                           )}

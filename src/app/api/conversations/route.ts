@@ -44,17 +44,19 @@ export async function GET(request: Request) {
       });
       
       // Get the other participant's ID
-      const otherUserId = data.participants.find((id: string) => id !== userId);
+      // For self-messaging, this will be the same as userId
+      let otherUserId = data.participants.find((id: string) => id !== userId);
       
+      // Handle self-messaging (both participants are the same)
       if (!otherUserId) {
-        console.log("[conversations] No other user found in conversation:", doc.id);
-        continue;
+        console.log("[conversations] Self-messaging detected for conversation:", doc.id);
+        otherUserId = userId; // Use the same user ID for self-messaging
       }
 
       const otherUserDetails = data.participantDetails?.[otherUserId];
 
       if (!otherUserDetails) {
-        console.log("[conversations] No details found for other user:", otherUserId);
+        console.log("[conversations] No details found for user:", otherUserId);
         continue;
       }
 
