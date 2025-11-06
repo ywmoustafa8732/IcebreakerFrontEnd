@@ -283,7 +283,7 @@ export default function MessagesPage() {
               </div>
             </div>
             <Button variant="ghost" size="icon" className="rounded-full" asChild>
-              <Link href="/profile">
+              <Link href={`/profile/${user?.uid}`}>
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
                     {user?.email?.substring(0, 2).toUpperCase() || "ME"}
@@ -392,7 +392,7 @@ export default function MessagesPage() {
             </div>
             <span className="text-xs font-medium">Messages</span>
           </Link>
-          <Link href="/profile" className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
+          <Link href={`/profile/${user?.uid}`} className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
             <Avatar className="h-6 w-6">
               <AvatarFallback className="text-xs">ME</AvatarFallback>
             </Avatar>

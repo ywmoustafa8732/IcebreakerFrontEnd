@@ -194,7 +194,7 @@ export function ProfileForm() {
           title: "Profile saved",
           description: "Your profile has been updated successfully",
         });
-        router.push("/dashboard");
+        router.push(`/profile/${user.uid}`);
       } else {
         const error = await response.json();
         throw new Error(error.details || "Failed to save profile");
@@ -403,7 +403,7 @@ export function ProfileForm() {
             <Button 
               type="button" 
               variant="outline" 
-              onClick={() => router.push("/dashboard")}
+              onClick={() => router.push(`/profile/${user?.uid}`)}
               disabled={loading}
             >
               Cancel

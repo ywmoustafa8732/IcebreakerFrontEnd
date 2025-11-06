@@ -150,7 +150,7 @@ export default function DiscoverPage() {
                 </Link>
               </Button>
               <Button variant="ghost" size="icon" className="rounded-full" asChild>
-                <Link href="/profile">
+                <Link href={`/profile/${user?.uid}`}>
                   <Avatar className="h-8 w-8">
                     <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
                       {user?.email?.substring(0, 2).toUpperCase() || "ME"}
@@ -260,9 +260,11 @@ export default function DiscoverPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setMessageDialogProfile(profile)}
+                        asChild
                       >
-                        Connect
+                        <Link href={`/profile/${profile.userId}`}>
+                          View Profile
+                        </Link>
                       </Button>
                     </div>
 
@@ -399,7 +401,7 @@ export default function DiscoverPage() {
             <MessageCircle className="h-6 w-6" />
             <span className="text-xs font-medium">Messages</span>
           </Link>
-          <Link href="/profile" className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
+          <Link href={`/profile/${user?.uid}`} className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
             <Avatar className="h-6 w-6">
               <AvatarFallback className="text-xs">ME</AvatarFallback>
             </Avatar>
@@ -415,8 +417,8 @@ export default function DiscoverPage() {
             <h3 className="font-semibold mb-3">Quick Actions</h3>
             <div className="space-y-2">
               <Button variant="outline" className="w-full justify-start" asChild>
-                <Link href="/profile">
-                  Edit Profile
+                <Link href={`/profile/${user?.uid}`}>
+                  View Profile
                 </Link>
               </Button>
               <Button variant="outline" className="w-full justify-start" asChild>

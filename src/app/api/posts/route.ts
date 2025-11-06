@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { adminDb } from "@/lib/firebase-admin";
+import type { Post } from "@/types/post";
+
+/**
+ * GET /api/posts?userId=<userId>
+ * Get all posts for a user
+ */
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get("userId");
+
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Missing userId" },
+        { status: 400 }
+      );
+    }
+
+    const postsSnapshot = await adminDb
+      .collection("posts")
+      .where("userId", "==", userId)
+      .orderBy("timestamp", "desc")
+      .limit(50)
+      .get();
+
+    const posts: Post[] = postsSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    } as Post));
+
+    return NextResponse.json({ posts });
+  } catch (error) {
+    console.error("[posts] GET error:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch posts", details: error instanceof Error ? error.message : "Unknown error" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/posts
+ * Create a new post
+ */
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const { userId, content } = body;
+
+    if (!userId || !content) {
+      return NextResponse.json(
+        { error: "Missing required fields" },
+        { status: 400 }
+      );
+    }
+
+    // Get user profile for name and picture
+    const userDoc = await adminDb.collection("users").doc(userId).get();
+    if (!userDoc.exists) {
+      return NextResponse.json(
+        { error: "User not found" },
+        { status: 404 }
+      );
+    }
+
+    const userProfile = userDoc.data()?.profile;
+
+    const postData = {
+      userId,
+      userName: userProfile?.name || "Anonymous",
+      userProfilePicture: userProfile?.profilePictureUrl,
+      content: content.trim(),
+      timestamp: new Date().toISOString(),
+      likes: 0,
+      likedBy: []
+    };
+
+    const postRef = await adminDb.collection("posts").add(postData);
+
+    console.log("[posts] Created post:", postRef.id);
+
+    return NextResponse.json({
+      success: true,
+      postId: postRef.id,
+      post: { id: postRef.id, ...postData }
+    });
+  } catch (error) {
+    console.error("[posts] POST error:", error);
+    return NextResponse.json(
+      { error: "Failed to create post", details: error instanceof Error ? error.message : "Unknown error" },
+      { status: 500 }
+    );
+  }
+}
+
