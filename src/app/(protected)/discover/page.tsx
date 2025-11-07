@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Heart, MessageCircle, Bookmark, ArrowLeft, Send, Filter, Users, FileText, LogOut } from "lucide-react";
+import { Search, Heart, MessageCircle, Bookmark, ArrowLeft, Send, Filter, Users, FileText, LogOut, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
@@ -301,11 +301,9 @@ export default function DiscoverPage() {
         <div className="max-w-6xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between gap-4">
             {/* Logo */}
-            <Link href="/intro" className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-                <span className="text-white font-bold text-lg">IB</span>
-              </div>
-              <span className="font-bold text-xl hidden sm:block">Discover</span>
+            <Link href="/intro" className="flex items-center gap-2 text-primary">
+              <Sparkles className="h-6 w-6" />
+              <span className="font-bold text-xl hidden sm:block">IceBreaker</span>
             </Link>
 
             {/* Search Bar */}
