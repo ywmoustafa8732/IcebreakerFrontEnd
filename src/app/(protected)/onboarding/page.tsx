@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 
@@ -16,11 +16,14 @@ export default function OnboardingPage() {
   const router = useRouter();
   const [checkingProfile, setCheckingProfile] = useState(true);
   const [hasProfile, setHasProfile] = useState(false);
-  const { step, goToStep, completeStep, skipTutorial } = useTutorial();
+  const { step, goToStep, completeStep, skipTutorial } = useTutorial(user?.uid);
   const [profileOverlayDismissed, setProfileOverlayDismissed] = useState(false);
   const showProfileOverlay = step === "profile" && !profileOverlayDismissed;
+  const profileExistsInitially = useRef<boolean | null>(null);
 
   useEffect(() => {
+    let redirectTimeout: ReturnType<typeof setTimeout> | undefined;
+
     const checkProfile = async () => {
       if (!user) return;
 
@@ -29,12 +32,18 @@ export default function OnboardingPage() {
         if (response.ok) {
           const data = await response.json();
           if (data.profile && data.profile.name) {
+            if (profileExistsInitially.current === null) {
+              profileExistsInitially.current = true;
+            }
             setHasProfile(true);
             if (step === "profile") {
               completeStep("profile");
             }
-            // Profile exists, redirect to intro
-            setTimeout(() => router.push("/intro"), 1000);
+            if (profileExistsInitially.current) {
+              redirectTimeout = setTimeout(() => router.push("/intro"), 1000);
+            }
+          } else if (profileExistsInitially.current === null) {
+            profileExistsInitially.current = false;
           }
         }
       } catch (error) {
@@ -45,6 +54,12 @@ export default function OnboardingPage() {
     };
 
     checkProfile();
+
+    return () => {
+      if (redirectTimeout) {
+        clearTimeout(redirectTimeout);
+      }
+    };
   }, [user, router, step, completeStep]);
 
   useEffect(() => {

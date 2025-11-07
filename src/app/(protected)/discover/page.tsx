@@ -30,7 +30,7 @@ export default function DiscoverPage() {
   const unreadMessages = useUnreadMessages();
   const unreadDisplay = unreadMessages > 99 ? "99+" : unreadMessages.toString();
   const hasUnread = unreadMessages > 0;
-  const { step, completeStep, skipTutorial } = useTutorial();
+  const { step, completeStep, skipTutorial } = useTutorial(user?.uid);
   const [discoverOverlayDismissed, setDiscoverOverlayDismissed] = useState(true);
   const [postsOverlayDismissed, setPostsOverlayDismissed] = useState(true);
   

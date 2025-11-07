@@ -16,7 +16,13 @@ export default function SignInPage() {
   const { user, loading: authLoading } = useFirebaseUser();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { step, completeStep, skipTutorial } = useTutorial();
+  const { step, completeStep, skipTutorial, resetTutorial } = useTutorial(user?.uid);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      resetTutorial();
+    }
+  }, [authLoading, user, resetTutorial]);
 
   // Redirect if already authenticated
   useEffect(() => {

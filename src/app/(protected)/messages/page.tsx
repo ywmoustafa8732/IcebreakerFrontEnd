@@ -28,7 +28,7 @@ export default function MessagesPage() {
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [newMessage, setNewMessage] = useState("");
   const [sending, setSending] = useState(false);
-  const { step, completeStep, skipTutorial } = useTutorial();
+  const { step, completeStep, skipTutorial } = useTutorial(user?.uid);
   const [messagesOverlayDismissed, setMessagesOverlayDismissed] = useState(true);
 
   // Fetch conversation list
