@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { useUnreadMessages } from "@/hooks/use-unread-messages";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import { getFirebaseAuth } from "@/lib/firebase-client";
 import type { UserProfile } from "@/types/profile";
@@ -23,6 +24,9 @@ export default function DiscoverPage() {
   const { user } = useFirebaseUser();
   const { toast } = useToast();
   const router = useRouter();
+  const unreadMessages = useUnreadMessages();
+  const unreadDisplay = unreadMessages > 99 ? "99+" : unreadMessages.toString();
+  const hasUnread = unreadMessages > 0;
   
   // Tab state
   const [activeTab, setActiveTab] = useState<"people" | "posts">("people");
@@ -296,8 +300,16 @@ export default function DiscoverPage() {
                 </Button>
               )}
               <Button variant="ghost" size="icon" asChild>
-                <Link href="/messages">
+                <Link
+                  href="/messages"
+                  className="relative inline-flex h-full w-full items-center justify-center"
+                >
                   <MessageCircle className="h-5 w-5" />
+                  {hasUnread && (
+                    <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-[4px] text-[10px] font-semibold text-white">
+                      {unreadDisplay}
+                    </span>
+                  )}
                 </Link>
               </Button>
               <Button variant="ghost" size="icon" className="rounded-full" asChild>
@@ -747,8 +759,16 @@ export default function DiscoverPage() {
             <Search className="h-6 w-6" />
             <span className="text-xs font-medium">Discover</span>
           </Link>
-          <Link href="/messages" className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
+          <Link
+            href="/messages"
+            className="relative flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground"
+          >
             <MessageCircle className="h-6 w-6" />
+            {hasUnread && (
+              <span className="absolute -top-1 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-[4px] text-[10px] font-semibold text-white">
+                {unreadDisplay}
+              </span>
+            )}
             <span className="text-xs font-medium">Messages</span>
           </Link>
           <Link href={`/profile/${user?.uid}`} className="flex flex-col items-center gap-1 text-muted-foreground hover:text-foreground">
@@ -772,8 +792,16 @@ export default function DiscoverPage() {
                 </Link>
               </Button>
               <Button variant="outline" className="w-full justify-start" asChild>
-                <Link href="/messages">
-                  View Messages
+                <Link href="/messages" className="flex w-full items-center justify-between">
+                  <span>View Messages</span>
+                  {hasUnread && (
+                    <Badge
+                      variant="destructive"
+                      className="ml-2 h-5 min-w-[24px] justify-center px-2 text-[11px]"
+                    >
+                      {unreadDisplay}
+                    </Badge>
+                  )}
                 </Link>
               </Button>
               <Button variant="outline" className="w-full justify-start" asChild>
