@@ -40,7 +40,7 @@ export default function OnboardingPage() {
               completeStep("profile");
             }
             if (profileExistsInitially.current) {
-              redirectTimeout = setTimeout(() => router.push("/intro"), 1000);
+              redirectTimeout = setTimeout(() => router.push("/discover"), 1000);
             }
           } else if (profileExistsInitially.current === null) {
             profileExistsInitially.current = false;
@@ -87,7 +87,7 @@ export default function OnboardingPage() {
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-background to-muted/20">
         <Card className="max-w-md">
           <CardContent className="py-12 text-center">
-            <p className="text-lg font-medium mb-4">Profile found! Redirecting...</p>
+            <p className="text-lg font-medium mb-4">Profile found! Taking you to Discover…</p>
           </CardContent>
         </Card>
       </div>
