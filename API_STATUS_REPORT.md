@@ -15,10 +15,10 @@ Data: Retrieved user records with Gmail tokens
 ```
 
 **Configured Keys:**
-- ✅ `NEXT_PUBLIC_FIREBASE_API_KEY`: AIzaSyBfjrC5nMvYJlY4kdIi1FlsYNe-VhVo-OY
-- ✅ `NEXT_PUBLIC_FIREBASE_PROJECT_ID`: icebreaker-a1b77
-- ✅ `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`: icebreaker-a1b77.firebasestorage.app
-- ✅ `FIREBASE_SERVICE_ACCOUNT_KEY`: Configured (full JSON with private key)
+- ✅ `NEXT_PUBLIC_FIREBASE_API_KEY`: configured via environment variable
+- ✅ `NEXT_PUBLIC_FIREBASE_PROJECT_ID`: configured via environment variable
+- ✅ `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`: configured via environment variable
+- ✅ `FIREBASE_SERVICE_ACCOUNT_KEY`: stored securely as environment JSON
 
 **Database:** Using Firestore database "icebreaker" ✅
 
@@ -28,11 +28,11 @@ Data: Retrieved user records with Gmail tokens
 ```
 Status: ✅ WORKING
 Test: API endpoint responding correctly
-Key: sk-ant-api03-tWSRU7rCTfN... (valid format)
+Key: stored via environment variable (valid format)
 ```
 
 **Configured Keys:**
-- ✅ `CLAUDE_API_KEY`: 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
+- ✅ `CLAUDE_API_KEY`: configured via environment variable
 - ✅ `ANTHROPIC_LIGHT_MODEL`: claude-haiku-4-5
 - ✅ `ANTHROPIC_HEAVY_MODEL`: claude-sonnet-4-5
 
@@ -43,13 +43,13 @@ Key: sk-ant-api03-tWSRU7rCTfN... (valid format)
 ### 3. 🔍 Google Custom Search API
 ```
 Status: ✅ CONFIGURED
-API Key: AIzaSyCNOQ0qutFVNQsON6blwvmmDpbe8rTWY5E
-Engine ID: f76d21782dbda41db
+API Key: stored via environment variable
+Engine ID: stored via environment variable
 ```
 
 **Configured Keys:**
-- ✅ `GOOGLE_CUSTOM_SEARCH_API_KEY`: AIzaSyCNOQ0qutFVNQsON6blwvmmDpbe8rTWY5E
-- ✅ `GOOGLE_CUSTOM_SEARCH_ENGINE_ID`: f76d21782dbda41db
+- ✅ `GOOGLE_CUSTOM_SEARCH_API_KEY`: configured via environment variable
+- ✅ `GOOGLE_CUSTOM_SEARCH_ENGINE_ID`: configured via environment variable
 
 **Use Case:** Finding professors by research interests and institution
 
@@ -58,18 +58,18 @@ Engine ID: f76d21782dbda41db
 ### 4. 🔐 Google OAuth (Gmail Integration)
 ```
 Status: ✅ CONFIGURED
-Client ID: 401622148367-77qclijm15f7og3hi5la23l4hbpa17ao.apps.googleusercontent.com
-Client Secret: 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
+Client ID: stored via environment variable
+Client Secret: stored via environment variable
 ```
 
 **Configured Keys:**
-- ✅ `GOOGLE_OAUTH_CLIENT_ID`: 401622148367-77qclijm15f7og3hi5la23l4hbpa17ao.apps.googleusercontent.com
-- ✅ `GOOGLE_OAUTH_CLIENT_SECRET`: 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
+- ✅ `GOOGLE_OAUTH_CLIENT_ID`: configured via environment variable
+- ✅ `GOOGLE_OAUTH_CLIENT_SECRET`: configured via environment variable
 - ✅ `GOOGLE_OAUTH_REDIRECT_URI`: http://localhost:3000/api/auth/callback/google
 
 **Gmail OAuth (Alternative):**
-- ✅ `GMAIL_CLIENT_ID`: 401622148367-h6agi48l2du3ihrs1oj9u7jja45uemed.apps.googleusercontent.com
-- ✅ `GMAIL_CLIENT_SECRET`: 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
+- ✅ `GMAIL_CLIENT_ID`: configured via environment variable
+- ✅ `GMAIL_CLIENT_SECRET`: configured via environment variable
 - ✅ `GMAIL_REDIRECT_URI`: http://localhost:3000/api/auth/gmail/callback
 
 **Existing Connections:**
@@ -81,11 +81,11 @@ Client Secret: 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
 ### 5. 🌐 Web Search API
 ```
 Status: ✅ CONFIGURED
-API Key: f0064127ea1dca0400e161226fa9a69a58e8f9253a3b6e7c8b41949c7da917b3
+API Key: stored via environment variable
 ```
 
 **Configured Keys:**
-- ✅ `WEBSEARCH_APIKEY`: f0064127ea1dca0400e161226fa9a69a58e8f9253a3b6e7c8b41949c7da917b3
+- ✅ `WEBSEARCH_APIKEY`: configured via environment variable
 
 ---
 
