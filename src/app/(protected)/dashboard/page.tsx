@@ -1,5 +1,6 @@
 "use client";
 
+import { signOut as firebaseSignOut } from "firebase/auth";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
+import { getFirebaseAuth } from "@/lib/firebase-client";
 
 export default function DashboardPage() {
-  const { user, signOut } = useFirebaseUser();
+  const { user } = useFirebaseUser();
   const router = useRouter();
   const [stats, setStats] = useState({
     totalRuns: 0,
@@ -43,8 +45,13 @@ export default function DashboardPage() {
   }, [user]);
 
   const handleSignOut = async () => {
-    await signOut();
-    router.push("/intro");
+    try {
+      const auth = getFirebaseAuth();
+      await firebaseSignOut(auth);
+      router.push("/intro");
+    } catch (error) {
+      console.error("Failed to sign out:", error);
+    }
   };
 
   return (
