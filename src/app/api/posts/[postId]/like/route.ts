@@ -39,20 +39,47 @@ export async function POST(
     const likedBy = postData.likedBy || [];
     const hasLiked = likedBy.includes(userId);
 
+    const ownerUserId = postData.userId;
+    const userPostRef = ownerUserId
+      ? adminDb.collection("users").doc(ownerUserId).collection("posts").doc(postId)
+      : null;
+
     if (hasLiked) {
       // Unlike
+      const updatedLikes = Math.max(0, (postData.likes || 0) - 1);
+      const updatedLikedBy = likedBy.filter((id: string) => id !== userId);
+
       await postRef.update({
-        likedBy: likedBy.filter((id: string) => id !== userId),
-        likes: Math.max(0, (postData.likes || 0) - 1)
+        likedBy: updatedLikedBy,
+        likes: updatedLikes
       });
-      return NextResponse.json({ liked: false, likes: Math.max(0, (postData.likes || 0) - 1) });
+
+      if (userPostRef) {
+        await userPostRef.update({
+          likedBy: updatedLikedBy,
+          likes: updatedLikes
+        }).catch(() => {});
+      }
+
+      return NextResponse.json({ liked: false, likes: updatedLikes });
     } else {
       // Like
+      const updatedLikes = (postData.likes || 0) + 1;
+      const updatedLikedBy = [...likedBy, userId];
+
       await postRef.update({
-        likedBy: [...likedBy, userId],
-        likes: (postData.likes || 0) + 1
+        likedBy: updatedLikedBy,
+        likes: updatedLikes
       });
-      return NextResponse.json({ liked: true, likes: (postData.likes || 0) + 1 });
+
+      if (userPostRef) {
+        await userPostRef.update({
+          likedBy: updatedLikedBy,
+          likes: updatedLikes
+        }).catch(() => {});
+      }
+
+      return NextResponse.json({ liked: true, likes: updatedLikes });
     }
   } catch (error) {
     console.error("[posts/like] POST error:", error);

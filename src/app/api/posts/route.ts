@@ -20,12 +20,27 @@ export async function GET(request: Request) {
 
     console.log("[posts] Fetching posts for userId:", userId);
 
-    const postsSnapshot = await adminDb
-      .collection("posts")
-      .where("userId", "==", userId)
+    // First, try to read from the user's subcollection (new structure)
+    const userPostsRef = adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("posts");
+
+    let postsSnapshot = await userPostsRef
       .orderBy("timestamp", "desc")
       .limit(50)
       .get();
+
+    // Backwards compatibility: if no posts found, fall back to legacy top-level collection
+    if (postsSnapshot.empty) {
+      console.log("[posts] No posts found in user subcollection; falling back to legacy collection.");
+      postsSnapshot = await adminDb
+        .collection("posts")
+        .where("userId", "==", userId)
+        .orderBy("timestamp", "desc")
+        .limit(50)
+        .get();
+    }
 
     console.log("[posts] Query returned", postsSnapshot.size, "posts");
 
@@ -87,19 +102,29 @@ export async function POST(request: Request) {
     
     console.log("[posts] User profile loaded:", { name: userProfile.name, email: userProfile.email });
 
+    const timestamp = new Date().toISOString();
+
     const postData = {
       userId,
       userName: userProfile?.name || "Anonymous",
       userProfilePicture: userProfile?.profilePictureUrl,
       content: content.trim(),
       imageUrl: imageUrl || null,
-      timestamp: new Date().toISOString(),
+      timestamp,
       likes: 0,
       likedBy: [],
       comments: []
     };
 
     const postRef = await adminDb.collection("posts").add(postData);
+
+    // Mirror the post under the user's profile for quick lookup
+    await adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("posts")
+      .doc(postRef.id)
+      .set(postData);
 
     console.log("[posts] Created post:", postRef.id);
 

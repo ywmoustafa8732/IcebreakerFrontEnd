@@ -48,8 +48,21 @@ export async function DELETE(
       );
     }
 
-    // Delete the post
-    await adminDb.collection("posts").doc(postId).delete();
+    const ownerUserId = postData.userId;
+
+    // Delete the post from both global collection and user subcollection (if exists)
+    await Promise.all([
+      adminDb.collection("posts").doc(postId).delete(),
+      ownerUserId
+        ? adminDb
+            .collection("users")
+            .doc(ownerUserId)
+            .collection("posts")
+            .doc(postId)
+            .delete()
+            .catch(() => {})
+        : Promise.resolve()
+    ]);
 
     console.log("[posts/delete] Post deleted successfully:", postId);
 

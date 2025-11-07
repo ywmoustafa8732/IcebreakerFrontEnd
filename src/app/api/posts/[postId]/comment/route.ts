@@ -59,9 +59,24 @@ export async function POST(
       timestamp: new Date().toISOString()
     };
 
+    const updatedComments = [...comments, newComment];
+
     await postRef.update({
-      comments: [...comments, newComment]
+      comments: updatedComments
     });
+
+    const ownerUserId = postData.userId;
+    if (ownerUserId) {
+      const userPostRef = adminDb
+        .collection("users")
+        .doc(ownerUserId)
+        .collection("posts")
+        .doc(postId);
+
+      await userPostRef.update({
+        comments: updatedComments
+      }).catch(() => {});
+    }
 
     console.log("[posts/comment] Added comment to post:", postId);
 
