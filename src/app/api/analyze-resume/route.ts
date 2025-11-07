@@ -115,29 +115,34 @@ Display Link: ${item.displayed_link || ''}
 `).join("\n");
     
     console.log("[analyze-resume] Using Claude to extract professional info from Google Custom Search results");
-    
-    const parsePrompt = `You are analyzing deep search results (from LinkedIn, company sites, university sites, etc.) to find ONE REAL professional.
 
-Target: ${completeTargetGroup || 'professionals with expertise in ' + researchInterests}
-${requiredInstitution ? `REQUIRED INSTITUTION: ${requiredInstitution} - MUST find someone who works at this specific institution!` : ''}
-Research interests/field: ${researchInterests}
+    const targetDescription = completeTargetGroup || `professionals with expertise in ${researchInterests || 'the user’s interests'}`;
+    const resumeFocusDescription = researchInterests ? `Focus keywords from the user's background: ${researchInterests}` : '';
+    const intentDescription = emailPurpose ? `User-stated purpose for contacting them: ${emailPurpose}` : '';
+
+    const parsePrompt = `You are analyzing deep search results (LinkedIn, company websites, press releases, etc.) to identify ONE REAL professional who matches the user's requested audience.
+
+Target persona from user: ${targetDescription}
+${requiredInstitution ? `REQUIRED ORGANIZATION: ${requiredInstitution} — the person MUST be affiliated with this organization.` : ''}
+${resumeFocusDescription}
+${intentDescription}
 
 CRITICAL INSTRUCTIONS:
-1. Find a REAL person's name from the search results
-2. Look for LinkedIn profiles, company pages, university faculty pages, professional directories
-3. AVOID these people (already contacted): ${Array.from(usedNames).join(", ")}
-4. Extract their ACTUAL name, title/position, company/organization, and specialization
-5. Look for email addresses in the snippets (format: name@company.com or name@university.edu)
-6. Return ONLY valid JSON - no additional text
-7. Choose someone who matches the target criteria and would be a good contact
+1. Find a REAL person's name (no placeholder names).
+2. Prioritize LinkedIn profiles, official company/team pages, reputable directories.
+3. Skip anyone already contacted: ${Array.from(usedNames).join(", ")}
+4. Extract their ACTUAL name, current title/role, employer/organization, and a concise summary of what they work on.
+5. Capture any email address visible in snippets (format: name@company.com) but leave blank if none is present.
+6. Return ONLY valid JSON — do not include explanations outside of the JSON block.
+7. Choose someone who clearly matches the user's requested role/industry.
 
 Required JSON format:
 {
-  "name": "Full Name (e.g., Dr. Jane Smith, John Doe)",
-  "title": "Position, Company/University (e.g., Vice President, Goldman Sachs)",
-  "research": "Brief description of their expertise/focus area",
+  "name": "Full Name (e.g., Jane Smith)",
+  "title": "Role and company (e.g., Vice President, JPMorgan Chase)",
+  "research": "Brief description of their focus/expertise",
   "url": "Profile/page URL (LinkedIn, company site, faculty page, etc.)",
-  "email": "email@domain.com (if found in snippets, otherwise empty string)"
+  "email": "email@domain.com"
 }
 
 Search Results:
@@ -487,6 +492,10 @@ ${body.resumeText}`;
       }
       
       console.log(`[analyze-resume] Found: ${professionalInfo.name} (${professionalInfo.title})`);
+
+      if (!professionalInfo.research) {
+        professionalInfo.research = professionalInfo.title || body.targetGroup || userInfo.researchInterests || "";
+      }
       
       // Try to find and verify email for this professional
       let verifiedEmail: string | null = null;
@@ -570,7 +579,7 @@ ${body.resumeText}`;
     let scholarInfo = '';
     const recipientType = detectRecipientType({
       title: professionalInfo.title,
-      research: professionalInfo.research,
+      research: `${professionalInfo.research || ''} ${body.targetGroup || ''}`.trim(),
       name: professionalInfo.name,
       url: professionalInfo.url
     });
@@ -615,65 +624,67 @@ ${body.resumeText}`;
     // Build the email generation prompt with user input priority
     const hasUserInput = body.targetGroup || body.emailPurpose;
     
+    const recipientDescriptor = professionalInfo.research || professionalInfo.title || (body.targetGroup ?? "their recent work");
+    const targetGroupSection = body.targetGroup ? `
+**USER'S TARGET AUDIENCE (highest priority):**
+${body.targetGroup}
+` : '';
+    const emailPurposeSection = body.emailPurpose ? `
+**USER'S EMAIL PURPOSE:**
+${body.emailPurpose}
+` : '';
+    const userGuidanceSection = hasUserInput ? `
+${targetGroupSection}${emailPurposeSection}
+IMPORTANT: Follow the user's requested audience and purpose before relying on the template guidance.
+` : '';
+
     const emailPrompt = `You are writing a professional outreach email.
 
 RECIPIENT: ${professionalInfo.name} (${professionalInfo.title})
-Their expertise: ${professionalInfo.research}
-
+Primary focus of their work: ${recipientDescriptor}
+${userGuidanceSection}
 ${scholarInfo ? `
-**RECIPIENT'S RESEARCH PROFILE (Google Scholar):**
+**RECIPIENT PROFILE DETAILS (Google Scholar / search context):**
 ${scholarInfo}
 
-CRITICAL: You MUST reference at least ONE specific publication or research area from above. This is non-negotiable - it shows you've actually researched their work.
+Reference at least ONE concrete publication, project, deal, or initiative from above to prove you've done real research.
 ` : `
-**RESEARCH CONTEXT:**
-Based on their profile: ${professionalInfo.research}
+**WORK CONTEXT FROM SEARCH RESULTS:**
+Based on their profile: ${recipientDescriptor}
 
-CRITICAL: You MUST mention specific aspects of their research area. For example:
-- If they work on "ML systems", mention specific ML techniques or applications
-- If they work on "databases", mention distributed systems, query optimization, etc.
-- If they work on "computer vision", mention specific CV challenges or applications
-Be SPECIFIC about what aspect of their research interests you, not just generic statements.
+Highlight specific facets of their work (projects, deals, initiatives, responsibilities). Avoid generic praise.
 `}
-
-${hasUserInput ? `
-**USER'S SPECIFIC INSTRUCTIONS (HIGHEST PRIORITY):**
-${body.targetGroup ? `Target audience: ${body.targetGroup}` : ''}
-${body.emailPurpose ? `Email purpose: ${body.emailPurpose}` : ''}
-
-IMPORTANT: Follow the user's instructions closely. The template below is only a guideline if the user hasn't specified much.
-` : ''}
 
 ${templateGuidance}
 
 Based on this resume, create a HIGHLY PERSONALIZED email that:
 
 1. **Length:** 110-150 words total (2 tight paragraphs, 5-6 sentences)
-2. **Subject line:** Compelling and specific to their ACTUAL research work
+2. **Subject line:** Specific to the recipient's actual role/work
 3. **Structure:**
-   - Paragraph 1: Introduction + SPECIFIC connection to their work on "${professionalInfo.research}"
-     * MUST mention a specific research area, technique, or application from their work
-     * MUST show you understand what they actually do
-   ${body.emailPurpose ? `- Focus on: ${body.emailPurpose}` : '- Paragraph 2: Your relevant experience + clear ask'}
+   - Paragraph 1: Introduce yourself + cite a concrete detail about their work (from search results)
+     * Show genuine understanding of what they do day-to-day
+   ${body.emailPurpose ? `- Paragraph 2: Tie the ask to ${body.emailPurpose} while aligning your experience` : '- Paragraph 2: Connect your relevant experience + make a clear, low-pressure ask'}
 4. **Tone:** Warm, professional, human — NOT corporate, NOT robotic
-5. **Specificity:** Reference SPECIFIC aspects of their research, not just generic interest
-6. **Call to action:** ${body.emailPurpose || 'Low-pressure invitation for brief conversation'}
+5. **Specificity:** Reference tangible aspects of their work (projects, sectors, impact) — no generic compliments
+6. **Audience Fit:** ${body.targetGroup ? `Tailor the voice/content to resonate with ${body.targetGroup}. Reinforce why you fit their world.` : 'Frame the message around what matters to their role and organization.'}
+7. **Call-to-action:** Suggest a brief conversation or quick chat (low pressure)
 
 The email MUST:
 - ${body.emailPurpose ? `Achieve this goal: ${body.emailPurpose}` : 'Show genuine interest with specific connections'}
 - Be concise (professionals need to actually READ it)
-- Make authentic connections between their SPECIFIC research and your background
-- Be written in first person with natural language
-- Reference ${professionalInfo.name}'s SPECIFIC research work (techniques, applications, or focus areas)
+- Make authentic connections between their SPECIFIC work and your background
+- Be written in first person with natural, confident language
+- Reference ${professionalInfo.name}'s concrete work (projects, clients, research, initiatives) rather than only titles
 - Demonstrate you've actually read about their work, not just their title
 - Be ready to send (complete and polished)
 
 EXAMPLES OF GOOD VS BAD:
 ❌ BAD: "I'm interested in your machine learning research"
-✅ GOOD: "I'm fascinated by your work on scalable ML systems for real-time prediction"
+✅ GOOD: "Your work leading JPMorgan's real-time risk models caught my attention"
 
 ❌ BAD: "I'd like to learn about your work in finance"
-✅ GOOD: "Your research on algorithmic trading systems and market microstructure caught my attention"
+✅ GOOD: "Your recent credit hedging strategy for the infrastructure portfolio was especially compelling"
 
 Return ONLY valid JSON with these fields:
 - subject (ONLY the subject line text, without "Subject:" prefix)

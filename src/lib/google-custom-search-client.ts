@@ -88,10 +88,10 @@ export async function searchProfessionalWithGoogle(params: {
   targetGroup?: string;
   researchInterests?: string;
 }): Promise<GoogleSearchResult[]> {
-  const { name, company, targetGroup, researchInterests } = params;
-  
+  const { name, title, company, targetGroup, researchInterests } = params;
+
   let queries: string[] = [];
-  
+
   if (name && company) {
     // Specific person at specific company
     queries = [
@@ -102,12 +102,21 @@ export async function searchProfessionalWithGoogle(params: {
     ];
   } else if (targetGroup) {
     // General search for professionals in target group
+    const contextHints = [researchInterests, company, title].filter(Boolean).join(" ");
     queries = [
-      `${targetGroup} email contact directory`,
+      `${targetGroup} email contact`,
       `${targetGroup} LinkedIn profiles`,
-      `${targetGroup} team members contact`,
-      `${targetGroup} professionals directory`
+      `${targetGroup} contact directory`,
+      `${targetGroup} team members`,
+      `${targetGroup} outreach contact`
     ];
+
+    if (contextHints) {
+      queries.push(
+        `${targetGroup} ${contextHints} email`,
+        `${targetGroup} ${contextHints} professional contact`
+      );
+    }
   } else if (researchInterests) {
     // Academic search
     queries = [
