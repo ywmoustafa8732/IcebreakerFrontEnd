@@ -29,12 +29,19 @@ type ResumeInfo = {
  * Search for professionals using SerpAPI with deep search capabilities
  * Searches LinkedIn, company sites, university sites, etc.
  */
+type SpecificPersonTarget = {
+  name: string;
+  company?: string;
+  rawInput?: string;
+};
+
 async function searchForProfessional(
   researchInterests: string,
   userId: string,
   anthropic: Anthropic,
   targetGroup?: string,
-  emailPurpose?: string
+  emailPurpose?: string,
+  specificPerson?: SpecificPersonTarget | null
 ): Promise<{ name: string; title: string; research: string; url: string; email?: string }> {
   const serpApiKey = process.env.SERPAPI_KEY || process.env.SERP_API_KEY;
   
@@ -64,6 +71,9 @@ async function searchForProfessional(
     // Use SerpAPI for deep search
     console.log("[analyze-resume] Using SerpAPI for deep search");
     console.log("[analyze-resume] Target group:", targetGroup);
+    if (specificPerson) {
+      console.log("[analyze-resume] Specific person requested:", specificPerson.name, specificPerson.company ? `(${specificPerson.company})` : "");
+    }
     console.log("[analyze-resume] Research interests:", researchInterests);
     
     // Extract institution from target group or email purpose
@@ -82,7 +92,7 @@ async function searchForProfessional(
       console.log("[analyze-resume] Enhanced target group:", completeTargetGroup);
     }
     
-    let searchResults;
+    let searchResults: Array<{ title: string; link: string; snippet: string; displayed_link?: string }> = [];
     
     // Use Google Custom Search API as primary search method
     console.log("[analyze-resume] Using Google Custom Search API for professional search");
@@ -90,19 +100,41 @@ async function searchForProfessional(
     console.log("[analyze-resume] Research interests:", researchInterests);
     
     try {
-      // Use Google Custom Search API
-      searchResults = await searchProfessionalWithGoogle({
-        targetGroup: completeTargetGroup,
-        researchInterests: researchInterests
-      });
+      if (specificPerson) {
+        console.log("[analyze-resume] Performing name-targeted search for specific person");
+        const nameResults = await searchProfessionalWithGoogle({
+          name: specificPerson.name,
+          company: specificPerson.company,
+          targetGroup: completeTargetGroup,
+          researchInterests
+        });
+        searchResults.push(...nameResults);
+
+        if (nameResults.length < 5 && completeTargetGroup) {
+          console.log("[analyze-resume] Augmenting results with broader target group search");
+          const supplemental = await searchProfessionalWithGoogle({
+            targetGroup: completeTargetGroup,
+            researchInterests
+          });
+          searchResults.push(...supplemental);
+        }
+      } else {
+        // Use Google Custom Search API
+        searchResults = await searchProfessionalWithGoogle({
+          targetGroup: completeTargetGroup,
+          researchInterests: researchInterests
+        });
+      }
       console.log("[analyze-resume] Google Custom Search found", searchResults.length, "results");
     } catch (error) {
       console.error("[analyze-resume] Google Custom Search failed:", error);
       throw error;
     }
-    
+
     if (searchResults.length === 0) {
-      throw new Error("No search results found. Try being more specific with your target group.");
+      throw new Error(specificPerson
+        ? `No search results found for ${specificPerson.name}. Double-check their spelling or company.`
+        : "No search results found. Try being more specific with your target group.");
     }
     
     // Format results for Claude (handle both SerpAPI and Google Custom Search formats)
@@ -116,7 +148,9 @@ Display Link: ${item.displayed_link || ''}
     
     console.log("[analyze-resume] Using Claude to extract professional info from Google Custom Search results");
 
-    const targetDescription = completeTargetGroup || `professionals with expertise in ${researchInterests || 'the user’s interests'}`;
+    const targetDescription = specificPerson
+      ? `${specificPerson.name}${specificPerson.company ? ` at ${specificPerson.company}` : ''}`
+      : completeTargetGroup || `professionals with expertise in ${researchInterests || 'the user’s interests'}`;
     const resumeFocusDescription = researchInterests ? `Focus keywords from the user's background: ${researchInterests}` : '';
     const intentDescription = emailPurpose ? `User-stated purpose for contacting them: ${emailPurpose}` : '';
 
@@ -129,6 +163,7 @@ ${intentDescription}
 
 CRITICAL INSTRUCTIONS:
 1. Find a REAL person's name (no placeholder names).
+${specificPerson ? `1a. The user specifically asked for ${specificPerson.name}${specificPerson.company ? ` from ${specificPerson.company}` : ''}. Prioritize confirming this exact individual. If you are not confident the results contain this person, set "name" to "NOT_FOUND".` : ''}
 2. Prioritize LinkedIn profiles, official company/team pages, reputable directories.
 3. Skip anyone already contacted: ${Array.from(usedNames).join(", ")}
 4. Extract their ACTUAL name, current title/role, employer/organization, and a concise summary of what they work on.
@@ -176,6 +211,16 @@ ${searchResultsText}`;
     // Validate the data
     if (!professionalData.name || !professionalData.title) {
       throw new Error("Missing required professional information");
+    }
+
+    if (specificPerson) {
+      if (professionalData.name === "NOT_FOUND") {
+        throw new Error(`Could not confirm the requested contact ${specificPerson.name}`);
+      }
+      if (!namesMatch(professionalData.name, specificPerson.name)) {
+        console.warn(`[analyze-resume] Returned person "${professionalData.name}" does not match requested "${specificPerson.name}"`);
+        throw new Error("Specific person mismatch");
+      }
     }
     
     // Check if already contacted
@@ -350,6 +395,80 @@ function matchesInstitution(professionalInfo: { title: string; url?: string }, r
   return inTitle || inUrl;
 }
 
+const GENERIC_ROLE_WORDS = new Set([
+  "banker",
+  "bankers",
+  "engineer",
+  "engineers",
+  "scientist",
+  "scientists",
+  "professor",
+  "professors",
+  "recruiter",
+  "recruiters",
+  "professional",
+  "professionals",
+  "student",
+  "students",
+  "team",
+  "researchers",
+  "people",
+  "analyst",
+  "analysts",
+  "consultant",
+  "consultants"
+]);
+
+function namesMatch(foundName: string, requestedName: string): boolean {
+  const normalize = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "");
+  return normalize(foundName).includes(normalize(requestedName)) || normalize(requestedName).includes(normalize(foundName));
+}
+
+function detectSpecificPersonTarget(input?: string): SpecificPersonTarget | null {
+  if (!input) return null;
+
+  const cleaned = input
+    .replace(/email\s+/gi, "")
+    .replace(/contact\s+/gi, "")
+    .replace(/reach out to\s+/gi, "")
+    .replace(/connect with\s+/gi, "")
+    .replace(/message\s+/gi, "")
+    .trim();
+
+  const nameMatches = Array.from(cleaned.matchAll(/([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/g))
+    .map(match => match[1].trim())
+    .filter(candidate => {
+      const words = candidate.split(/\s+/);
+      if (words.length < 2 || words.length > 4) return false;
+      return words.every(word => {
+        const lower = word.toLowerCase();
+        return word[0] === word[0].toUpperCase() && word.slice(1) === word.slice(1).toLowerCase() && !GENERIC_ROLE_WORDS.has(lower);
+      });
+    });
+
+  if (nameMatches.length === 0) {
+    return null;
+  }
+
+  // Choose the longest candidate (most specific)
+  const name = nameMatches.sort((a, b) => b.length - a.length)[0];
+
+  if (!name) {
+    return null;
+  }
+
+  const companyMatch = cleaned.match(/(?:at|@|from)\s+([A-Za-z0-9&.,\-\s]+)$/i);
+  const company = companyMatch ? companyMatch[1]
+    .replace(/LinkedIn|profile|email/gi, "")
+    .trim() : undefined;
+
+  return {
+    name,
+    company: company && company.length > 1 ? company : undefined,
+    rawInput: input
+  };
+}
+
 type AnalyzeResumeRequestBody = AnalyzeResumeBody & {
   userId?: string;
   targetGroup?: string;
@@ -453,10 +572,15 @@ ${body.resumeText}`;
       }, { status: 400 });
     }
     
+    const specificPerson = detectSpecificPersonTarget(body.targetGroup);
+    if (specificPerson) {
+      console.log("[analyze-resume] Specific person mode enabled for:", specificPerson.name, specificPerson.company ? `(${specificPerson.company})` : "");
+    }
+
     // Try up to 5 different professionals until we find one with a verified email
     let professionalInfo: { name: string; title: string; research: string; url: string; email?: string } | null = null;
     let attemptCount = 0;
-    const maxAttempts = 5;
+    const maxAttempts = specificPerson ? 1 : 5;
     
     while (attemptCount < maxAttempts) {
       attemptCount++;
@@ -468,7 +592,8 @@ ${body.resumeText}`;
           body.userId,
           anthropic,
           body.targetGroup,
-          body.emailPurpose
+          body.emailPurpose,
+          specificPerson
         );
       } catch (error) {
         // If error is due to institution mismatch, already contacted, or JSON parsing issues, continue to next
@@ -476,10 +601,19 @@ ${body.resumeText}`;
             error.message.includes('required institution') || 
             error.message.includes('already contacted') ||
             error.message.includes('Could not extract JSON') ||
-            error.message.includes('Missing required professional information')
+            error.message.includes('Missing required professional information') ||
+            error.message.includes('Specific person mismatch')
         )) {
           console.log(`[analyze-resume] ${error.message}, trying next professional...`);
           continue;
+        }
+        if (error instanceof Error && specificPerson && error.message.includes('Could not confirm')) {
+          console.log(`[analyze-resume] ${error.message}`);
+          break;
+        }
+        if (error instanceof Error && specificPerson && error.message.includes('No search results')) {
+          console.log(`[analyze-resume] ${error.message}`);
+          break;
         }
         // For other errors, propagate
         throw error;
@@ -552,23 +686,33 @@ ${body.resumeText}`;
       
       // No verified email for this professional, mark them as contacted to avoid in next attempt
       console.log(`[analyze-resume] ❌ No verified email for ${professionalInfo.name}, trying next professional...`);
-      
-      // Add to contacted list to avoid duplicates
-      const { adminDb } = await import("@/lib/firebase-admin");
-      await adminDb
-        .collection("users")
-        .doc(body.userId)
-        .collection("runs")
-        .add({
-          professorName: professionalInfo.name,
-          status: "skipped_no_email",
-          timestamp: new Date().toISOString()
-        });
+
+      if (!specificPerson) {
+        // Add to contacted list to avoid duplicates
+        const { adminDb } = await import("@/lib/firebase-admin");
+        await adminDb
+          .collection("users")
+          .doc(body.userId)
+          .collection("runs")
+          .add({
+            professorName: professionalInfo.name,
+            status: "skipped_no_email",
+            timestamp: new Date().toISOString()
+          });
+      } else {
+        console.log("[analyze-resume] Specific person requested; will not mark as skipped to allow future retries.");
+      }
     }
     
     // Step 2.7: Check if we found a professional with verified email
     if (!professionalInfo || !professionalInfo.email) {
       console.log(`[analyze-resume] ❌ No verified email found after ${attemptCount} attempts`);
+      if (specificPerson) {
+        return NextResponse.json({
+          error: "Contact not found",
+          details: `We couldn’t find a verified email for ${specificPerson.name}. Double-check their company or provide additional context, then try again.`
+        }, { status: 404 });
+      }
       return NextResponse.json({ 
         error: "No verified email found", 
         details: `Searched ${attemptCount} professionals but could not find any with a verified email address. Please try a different target group or be more specific.`

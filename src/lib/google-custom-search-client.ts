@@ -92,14 +92,24 @@ export async function searchProfessionalWithGoogle(params: {
 
   let queries: string[] = [];
 
-  if (name && company) {
-    // Specific person at specific company
+  if (name) {
+    const qualifierParts = [company, targetGroup, researchInterests, title]
+      .filter(Boolean)
+      .map((value) => (value || "").toString().replace(/"/g, ""));
+    const qualifier = qualifierParts.join(" ").trim();
+
     queries = [
-      `"${name}" ${company} email contact`,
-      `"${name}" ${company} LinkedIn profile`,
-      `"${name}" ${company} about team`,
-      `${name} ${company} director profile`
-    ];
+      `"${name}" ${qualifier}`.trim(),
+      `"${name}" ${qualifier} LinkedIn`.trim(),
+      `"${name}" ${qualifier} biography`.trim(),
+      `"${name}" ${qualifier} profile`.trim(),
+      `"${name}" ${qualifier} email`.trim(),
+      `"${name}" ${qualifier} contact`.trim(),
+      `"${name}" ${qualifier} team`.trim(),
+      `site:linkedin.com/in "${name}"`,
+      company ? `"${name}" "${company}" executive` : `"${name}" background`,
+      company ? `"${name}" "${company}" email` : `"${name}" contact email`
+    ].filter((query) => query.length > name.length + 2); // ensure query has more than just the name
   } else if (targetGroup) {
     // General search for professionals in target group
     const contextHints = [researchInterests, company, title].filter(Boolean).join(" ");
