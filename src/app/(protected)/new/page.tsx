@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 import { AppShell } from "@/components/core/app-shell";
@@ -15,6 +15,8 @@ export default function NewRunPage() {
   const { user, loading } = useFirebaseUser();
   const router = useRouter();
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [hasSeenTutorial, setHasSeenTutorial] = useState<boolean>(true);
+  const hasInitialized = useRef(false);
 
   const storageKey = useMemo(() => (user ? `outreach-tutorial-${user.uid}` : null), [user]);
 
@@ -27,9 +29,12 @@ export default function NewRunPage() {
     }
 
     const hasSeen = localStorage.getItem(storageKey);
+    setHasSeenTutorial(Boolean(hasSeen));
     if (!hasSeen) {
       const timer = setTimeout(() => setTutorialOpen(true), 200);
       return () => clearTimeout(timer);
+    } else {
+      hasInitialized.current = true;
     }
   }, [loading, storageKey]);
 
@@ -38,11 +43,17 @@ export default function NewRunPage() {
       return;
     }
     localStorage.setItem(storageKey, "seen");
+    setHasSeenTutorial(true);
+    hasInitialized.current = true;
   };
 
   const handleCloseTutorial = () => {
+    const firstTime = !hasSeenTutorial && !hasInitialized.current;
     markTutorialSeen();
     setTutorialOpen(false);
+    if (firstTime) {
+      router.push("/drafts?connectPrompt=1");
+    }
   };
 
   const handleViewDrafts = () => {

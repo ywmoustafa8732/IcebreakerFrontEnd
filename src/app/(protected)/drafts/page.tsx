@@ -84,6 +84,21 @@ export default function DraftsPage() {
   }, [toast]);
 
   useEffect(() => {
+    if (checkingGmail) return;
+    const urlParams = new URLSearchParams(window.location.search);
+    const connectPrompt = urlParams.get("connectPrompt");
+    if (connectPrompt === "1") {
+      if (!gmailConnected) {
+        toast({
+          title: "Connect Gmail",
+          description: "Link your Gmail account so you can send approved outreach emails directly from IceBreaker.",
+        });
+      }
+      window.history.replaceState({}, "", "/drafts");
+    }
+  }, [checkingGmail, gmailConnected, toast]);
+
+  useEffect(() => {
     const fetchRuns = async () => {
       if (!user) return;
       
