@@ -8,12 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
+import { useTutorial } from "@/hooks/use-tutorial";
+import { TutorialOverlay } from "@/components/tutorial/tutorial-overlay";
 
 export default function OnboardingPage() {
   const { user } = useFirebaseUser();
   const router = useRouter();
   const [checkingProfile, setCheckingProfile] = useState(true);
   const [hasProfile, setHasProfile] = useState(false);
+  const { step, goToStep, completeStep, skipTutorial } = useTutorial();
+  const [profileOverlayDismissed, setProfileOverlayDismissed] = useState(false);
+  const showProfileOverlay = step === "profile" && !profileOverlayDismissed;
 
   useEffect(() => {
     const checkProfile = async () => {
@@ -25,6 +30,9 @@ export default function OnboardingPage() {
           const data = await response.json();
           if (data.profile && data.profile.name) {
             setHasProfile(true);
+            if (step === "profile") {
+              completeStep("profile");
+            }
             // Profile exists, redirect to intro
             setTimeout(() => router.push("/intro"), 1000);
           }
@@ -37,7 +45,19 @@ export default function OnboardingPage() {
     };
 
     checkProfile();
-  }, [user, router]);
+  }, [user, router, step, completeStep]);
+
+  useEffect(() => {
+    if (user && step === "welcome") {
+      goToStep("profile");
+    }
+  }, [user, step, goToStep]);
+
+  useEffect(() => {
+    if (step !== "profile") {
+      setProfileOverlayDismissed(true);
+    }
+  }, [step]);
 
   if (checkingProfile) {
     return (
@@ -109,8 +129,39 @@ export default function OnboardingPage() {
           </CardContent>
         </Card>
 
-        <ProfileForm />
+        <ProfileForm
+          onComplete={() => {
+            completeStep("profile");
+            router.push("/discover");
+          }}
+        />
       </main>
+
+      {showProfileOverlay ? (
+        <TutorialOverlay
+          stepLabel="Step 2 of 5"
+          title="Create your profile"
+          description={
+            <div className="space-y-3">
+              <p>
+                Fill out your profile so others know who you are. Add your school, interests, and an optional photo. This helps IceBreaker personalize recommendations.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Once you save, we’ll show you how to discover people, message them, and explore posts.
+              </p>
+            </div>
+          }
+          primaryLabel="Start"
+          onPrimary={() => {
+            setProfileOverlayDismissed(true);
+          }}
+          secondaryLabel="Skip tutorial"
+          onSecondary={() => {
+            setProfileOverlayDismissed(true);
+            skipTutorial();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

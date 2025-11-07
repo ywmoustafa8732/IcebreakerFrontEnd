@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Search, Heart, MessageCircle, Bookmark, ArrowLeft, Send, Filter, Users, FileText, LogOut } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { signOut as firebaseSignOut } from "firebase/auth";
 
@@ -19,14 +19,20 @@ import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import { getFirebaseAuth } from "@/lib/firebase-client";
 import type { UserProfile } from "@/types/profile";
 import type { Post } from "@/types/post";
+import { useTutorial } from "@/hooks/use-tutorial";
+import { TutorialOverlay } from "@/components/tutorial/tutorial-overlay";
 
 export default function DiscoverPage() {
   const { user } = useFirebaseUser();
   const { toast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const unreadMessages = useUnreadMessages();
   const unreadDisplay = unreadMessages > 99 ? "99+" : unreadMessages.toString();
   const hasUnread = unreadMessages > 0;
+  const { step, completeStep, skipTutorial } = useTutorial();
+  const [discoverOverlayDismissed, setDiscoverOverlayDismissed] = useState(true);
+  const [postsOverlayDismissed, setPostsOverlayDismissed] = useState(true);
   
   // Tab state
   const [activeTab, setActiveTab] = useState<"people" | "posts">("people");
@@ -47,6 +53,35 @@ export default function DiscoverPage() {
   const [messageDialogProfile, setMessageDialogProfile] = useState<UserProfile | null>(null);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+
+  const tabParam = searchParams.get("tab");
+
+  useEffect(() => {
+    if (tabParam === "posts") {
+      setActiveTab("posts");
+    } else if (tabParam === "people") {
+      setActiveTab("people");
+    }
+  }, [tabParam]);
+
+  useEffect(() => {
+    if (step === "discover") {
+      setDiscoverOverlayDismissed(false);
+      setActiveTab("people");
+    } else {
+      setDiscoverOverlayDismissed(true);
+    }
+
+    if (step === "posts") {
+      setPostsOverlayDismissed(false);
+      setActiveTab("posts");
+    } else {
+      setPostsOverlayDismissed(true);
+    }
+  }, [step]);
+
+  const showDiscoverTutorial = step === "discover" && !discoverOverlayDismissed;
+  const showPostsTutorial = step === "posts" && !postsOverlayDismissed;
 
   // Fetch profiles for People tab
   useEffect(() => {
@@ -840,6 +875,61 @@ export default function DiscoverPage() {
           </Card>
         )}
       </aside>
+
+      {showDiscoverTutorial ? (
+        <TutorialOverlay
+          stepLabel="Step 3 of 5"
+          title="Discover people to connect with"
+          description={
+            <div className="space-y-3">
+              <p>
+                Use the search bar, filters, and People tab to find professionals that match your goals. Tap a profile to view their details or start a message.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Ready to reach out? Let’s look at the messaging experience next.
+              </p>
+            </div>
+          }
+          primaryLabel="Next: Messaging"
+          onPrimary={() => {
+            setDiscoverOverlayDismissed(true);
+            completeStep("discover");
+            router.push("/messages?tutorial=1");
+          }}
+          secondaryLabel="Skip tutorial"
+          onSecondary={() => {
+            setDiscoverOverlayDismissed(true);
+            skipTutorial();
+          }}
+        />
+      ) : null}
+
+      {showPostsTutorial ? (
+        <TutorialOverlay
+          stepLabel="Step 5 of 5"
+          title="Explore and share posts"
+          description={
+            <div className="space-y-3">
+              <p>
+                Switch to the Posts tab to browse updates from the community. Like, comment, or create your own post with research highlights, wins, or questions.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Staying active helps others learn about you and makes it easier to start conversations.
+              </p>
+            </div>
+          }
+          primaryLabel="Finish tutorial"
+          onPrimary={() => {
+            setPostsOverlayDismissed(true);
+            completeStep("posts");
+          }}
+          secondaryLabel="Skip tutorial"
+          onSecondary={() => {
+            setPostsOverlayDismissed(true);
+            skipTutorial();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import type { ConversationSummary, Conversation, ConversationMessage } from "@/types/conversation";
+import { useTutorial } from "@/hooks/use-tutorial";
+import { TutorialOverlay } from "@/components/tutorial/tutorial-overlay";
 
 export default function MessagesPage() {
   const { user } = useFirebaseUser();
@@ -26,6 +28,8 @@ export default function MessagesPage() {
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [newMessage, setNewMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const { step, completeStep, skipTutorial } = useTutorial();
+  const [messagesOverlayDismissed, setMessagesOverlayDismissed] = useState(true);
 
   // Fetch conversation list
   useEffect(() => {
@@ -63,6 +67,16 @@ export default function MessagesPage() {
     const interval = setInterval(fetchConversations, 10000);
     return () => clearInterval(interval);
   }, [user]);
+
+  useEffect(() => {
+    if (step === "messages") {
+      setMessagesOverlayDismissed(false);
+    } else {
+      setMessagesOverlayDismissed(true);
+    }
+  }, [step]);
+
+  const showMessagesTutorial = step === "messages" && !messagesOverlayDismissed;
 
   // Load a specific conversation
   const loadConversation = async (conversationId: string) => {
@@ -430,6 +444,34 @@ export default function MessagesPage() {
           </Link>
         </div>
       </nav>
+
+      {showMessagesTutorial ? (
+        <TutorialOverlay
+          stepLabel="Step 4 of 5"
+          title="Send your first message"
+          description={
+            <div className="space-y-3">
+              <p>
+                Choose a conversation on the left or start a new one to introduce yourself. Mention a shared interest or ask a question to keep the conversation going.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                When you’re ready, we’ll head back to Discover to look at community posts.
+              </p>
+            </div>
+          }
+          primaryLabel="Next: Posts"
+          onPrimary={() => {
+            setMessagesOverlayDismissed(true);
+            completeStep("messages");
+            router.push("/discover?tab=posts");
+          }}
+          secondaryLabel="Skip tutorial"
+          onSecondary={() => {
+            setMessagesOverlayDismissed(true);
+            skipTutorial();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

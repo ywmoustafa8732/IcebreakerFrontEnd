@@ -23,7 +23,11 @@ const EDUCATION_LEVELS: { value: EducationLevel; label: string }[] = [
   { value: "other", label: "Other" }
 ];
 
-export function ProfileForm() {
+type ProfileFormProps = {
+  onComplete?: () => void;
+};
+
+export function ProfileForm({ onComplete }: ProfileFormProps) {
   const { user } = useFirebaseUser();
   const { toast } = useToast();
   const router = useRouter();
@@ -194,7 +198,11 @@ export function ProfileForm() {
           title: "Profile saved",
           description: "Your profile has been updated successfully",
         });
-        router.push(`/profile/${user.uid}`);
+        if (onComplete) {
+          onComplete();
+        } else {
+          router.push(`/profile/${user.uid}`);
+        }
       } else {
         const error = await response.json();
         throw new Error(error.details || "Failed to save profile");
