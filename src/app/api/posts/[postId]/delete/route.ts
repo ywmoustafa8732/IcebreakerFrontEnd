@@ -37,10 +37,10 @@ export async function DELETE(
       );
     }
 
-    const postData = postDoc.data();
+    const postData = postDoc.data() as FirebaseFirestore.DocumentData | undefined;
 
     // Verify the user owns this post
-    if (postData?.userId !== userId) {
+    if (!postData || postData.userId !== userId) {
       console.error("[posts/delete] Unauthorized delete attempt by:", userId, "for post owned by:", postData?.userId);
       return NextResponse.json(
         { error: "You can only delete your own posts" },
