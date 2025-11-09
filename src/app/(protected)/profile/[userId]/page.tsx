@@ -53,6 +53,7 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [activeProfileTab, setActiveProfileTab] = useState<"posts" | "liked" | "saved">("posts");
   const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const [deletingPostIds, setDeletingPostIds] = useState<Record<string, boolean>>({});
   const [links, setLinks] = useState<LinkSummary[]>([]);
   const [linksLoading, setLinksLoading] = useState(true);
   const [linksDialogOpen, setLinksDialogOpen] = useState(false);
@@ -344,44 +345,6 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
     }
   };
 
-  const handleDeleteComment = async (postId: string, commentId: string) => {
-    if (!user) return;
-
-    if (!confirm("Delete your comment?")) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`/api/posts/${postId}/comment/${commentId}/delete`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: user.uid })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to delete comment");
-      }
-
-      updatePostCollections(postId, (post) => ({
-        ...post,
-        comments: (post.comments || []).filter((comment) => comment.id !== commentId)
-      }));
-
-      toast({
-        title: "Comment deleted",
-        description: "Your comment has been removed."
-      });
-    } catch (error) {
-      console.error("Error deleting comment:", error);
-      toast({
-        title: "Failed to delete comment",
-        description: error instanceof Error ? error.message : "Please try again",
-        variant: "destructive"
-      });
-    }
-  };
-
   const handleToggleSave = (postId: string) => {
     if (!viewerId || !savedStorageKey) {
       toast({
@@ -405,6 +368,8 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
     if (!confirm("Are you sure you want to delete this post? This action cannot be undone.")) {
       return;
     }
+
+    setDeletingPostIds((prev) => ({ ...prev, [postId]: true }));
 
     try {
       const response = await fetch(`/api/posts/${postId}/delete`, {
@@ -430,6 +395,12 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         title: "Failed to delete post",
         description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
+      });
+    } finally {
+      setDeletingPostIds((prev) => {
+        const next = { ...prev };
+        delete next[postId];
+        return next;
       });
     }
   };
@@ -510,8 +481,9 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                     size="sm"
                     onClick={() => handleDeletePost(post.id)}
                     className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                    disabled={!!deletingPostIds[post.id]}
                   >
-                    Delete
+                    {deletingPostIds[post.id] ? "Deleting..." : "Delete"}
                   </Button>
                 )}
               </div>
@@ -574,9 +546,8 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
           {totalComments > 0 && (
             <div className="space-y-3 border-t border-border/60 pt-4">
               {comments.map((comment, idx) => {
-                const commentKey = comment.id || idx;
+                const commentKey = (comment as any)?.id ?? idx;
                 const commentInitials = comment.userName?.substring(0, 2).toUpperCase() || "NC";
-                const canDeleteComment = comment.userId === viewerId && comment.id;
                 return (
                   <div key={commentKey} className="flex gap-3">
                     <Avatar className="h-8 w-8 border border-border/60">
@@ -586,29 +557,13 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 rounded-xl bg-muted/40 px-4 py-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
-                          <p className="text-sm text-muted-foreground whitespace-normal break-words">
-                            {comment.content}
-                          </p>
-                          {comment.timestamp && (
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
-                            </p>
-                          )}
-                        </div>
-                        {canDeleteComment && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => handleDeleteComment(post.id, comment.id!)}
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </div>
+                      <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
+                      <p className="text-sm text-muted-foreground">{comment.content}</p>
+                      {comment.timestamp && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );

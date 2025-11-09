@@ -117,6 +117,7 @@ export default function DiscoverPage() {
   const [messageDialogProfile, setMessageDialogProfile] = useState<Partial<UserProfile> | null>(null);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [deletingPostIds, setDeletingPostIds] = useState<Record<string, boolean>>({});
 
   const tabParam = searchParams.get("tab");
    const viewParam = searchParams.get("view");
@@ -774,6 +775,8 @@ export default function DiscoverPage() {
       return;
     }
 
+    setDeletingPostIds((prev) => ({ ...prev, [postId]: true }));
+
     try {
       const response = await fetch(`/api/posts/${postId}/delete`, {
         method: "DELETE",
@@ -797,6 +800,12 @@ export default function DiscoverPage() {
         title: "Failed to delete post",
         description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
+      });
+    } finally {
+      setDeletingPostIds((prev) => {
+        const next = { ...prev };
+        delete next[postId];
+        return next;
       });
     }
   };
@@ -1069,8 +1078,9 @@ export default function DiscoverPage() {
                           size="sm"
                           onClick={() => handleDeletePost(post.id)}
                           className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                          disabled={!!deletingPostIds[post.id]}
                         >
-                          Delete
+                          {deletingPostIds[post.id] ? "Deleting..." : "Delete"}
                         </Button>
                       )}
                     </div>
