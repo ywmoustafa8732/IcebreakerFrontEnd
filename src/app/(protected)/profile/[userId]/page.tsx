@@ -16,7 +16,6 @@ import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import type { UserProfile } from "@/types/profile";
 import type { Post } from "@/types/post";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { isAdminEmail } from "@/lib/admin";
 
 type ProfileViewPageProps = {
   params: { userId: string };
@@ -61,9 +60,6 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
   const viewerId = user?.uid || "";
  
   const isOwnProfile = user?.uid === params.userId;
-  const isAdmin = isAdminEmail(user?.email ?? null);
-  const canManageProfile = isOwnProfile || isAdmin;
-  const [deletingProfile, setDeletingProfile] = useState(false);
 
   // Fetch profile
   useEffect(() => {
@@ -74,8 +70,6 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         if (response.ok) {
           const data = await response.json();
           setProfile(data.profile);
-        } else if (response.status === 410 || response.status === 404) {
-          setProfile(null);
         }
       } catch (error) {
         console.error("Failed to fetch profile:", error);
@@ -249,7 +243,7 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
       if (response.ok) {
         const data = await response.json();
         console.log("[ProfilePage] Post created successfully:", data.post);
-        setPosts((prev) => [data.post, ...prev]);
+        setPosts([data.post, ...posts]);
         setFeedPosts((prev) => [data.post, ...prev.filter((post) => post.id !== data.post.id)]);
         setNewPost("");
         setPostImage(null);
@@ -350,44 +344,6 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
     }
   };
 
-  const handleDeleteComment = async (postId: string, commentId: string) => {
-    if (!user) return;
-
-    if (!confirm("Delete your comment?")) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`/api/posts/${postId}/comment/${commentId}/delete`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: user.uid })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to delete comment");
-      }
-
-      updatePostCollections(postId, (post) => ({
-        ...post,
-        comments: (post.comments || []).filter((comment) => comment.id !== commentId)
-      }));
-
-      toast({
-        title: "Comment deleted",
-        description: "Your comment has been removed."
-      });
-    } catch (error) {
-      console.error("Error deleting comment:", error);
-      toast({
-        title: "Failed to delete comment",
-        description: error instanceof Error ? error.message : "Please try again",
-        variant: "destructive"
-      });
-    }
-  };
-
   const handleToggleSave = (postId: string) => {
     if (!viewerId || !savedStorageKey) {
       toast({
@@ -437,58 +393,6 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
       });
-    }
-  };
-
-  const handleDeleteProfile = async () => {
-    if (!user || !canManageProfile) return;
-
-    const deletingSelf = isOwnProfile;
-    const confirmationMessage = deletingSelf
-      ? "Delete your profile? Your posts and profile details will be removed. You can recover within 30 days."
-      : "Remove this profile from IceBreaker? Their posts and details will be removed (recoverable within 30 days).";
-
-    if (!confirm(confirmationMessage)) {
-      return;
-    }
-
-    setDeletingProfile(true);
-    try {
-      const response = await fetch("/api/profile", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: user.uid,
-          targetUserId: params.userId
-        })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to delete profile");
-      }
-
-      setProfile(null);
-      setPosts([]);
-      setFeedPosts([]);
-
-      toast({
-        title: "Profile scheduled for deletion",
-        description: deletingSelf
-          ? "Sign back in within 30 days to recover your profile."
-          : "The user can recover their profile within 30 days."
-      });
-
-      router.push(deletingSelf ? "/onboarding" : "/discover");
-    } catch (error) {
-      console.error("Error deleting profile:", error);
-      toast({
-        title: "Failed to delete profile",
-        description: error instanceof Error ? error.message : "Please try again",
-        variant: "destructive"
-      });
-    } finally {
-      setDeletingProfile(false);
     }
   };
 
@@ -632,10 +536,8 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
           {totalComments > 0 && (
             <div className="space-y-3 border-t border-border/60 pt-4">
               {comments.map((comment, idx) => {
-                const commentKey = comment.id || idx;
+                const commentKey = (comment as any)?.id ?? idx;
                 const commentInitials = comment.userName?.substring(0, 2).toUpperCase() || "NC";
-                const canDeleteComment = comment.userId === viewerId && comment.id;
-
                 return (
                   <div key={commentKey} className="flex gap-3">
                     <Avatar className="h-8 w-8 border border-border/60">
@@ -645,29 +547,13 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 rounded-xl bg-muted/40 px-4 py-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
-                          <p className="text-sm text-muted-foreground whitespace-pre-line break-words">
-                            {comment.content}
-                          </p>
-                          {comment.timestamp && (
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
-                            </p>
-                          )}
-                        </div>
-                        {canDeleteComment && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => handleDeleteComment(post.id, comment.id!)}
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </div>
+                      <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
+                      <p className="text-sm text-muted-foreground">{comment.content}</p>
+                      {comment.timestamp && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
@@ -730,25 +616,13 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                 <p className="text-xs text-muted-foreground">Profile</p>
               </div>
             </div>
-            {canManageProfile && (
-              <div className="flex items-center gap-2">
-                {isOwnProfile && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href="/profile/edit">
-                      <Edit className="h-4 w-4 mr-2" />
-                      Edit
-                    </Link>
-                  </Button>
-                )}
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleDeleteProfile}
-                  disabled={deletingProfile}
-                >
-                  {deletingProfile ? "Deleting..." : "Delete profile"}
-                </Button>
-              </div>
+            {isOwnProfile && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/profile/edit">
+                  <Edit className="h-4 w-4 mr-2" />
+                  Edit
+                </Link>
+              </Button>
             )}
           </div>
         </div>
