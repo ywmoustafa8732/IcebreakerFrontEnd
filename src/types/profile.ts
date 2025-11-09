@@ -9,6 +9,7 @@ export interface UserProfile {
   name: string;
   email: string; // From Gmail OAuth
   profilePictureUrl?: string;
+  linkCount?: number;
   
   // Education
   currentSchool: string;

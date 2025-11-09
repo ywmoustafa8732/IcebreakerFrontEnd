@@ -32,8 +32,14 @@ export async function GET(request: Request) {
 
     const userData = userDoc.data();
     const profile = userData?.profile || null;
+    const normalizedProfile = profile
+      ? {
+          ...profile,
+          linkCount: typeof profile.linkCount === "number" ? profile.linkCount : 0
+        }
+      : null;
 
-    return NextResponse.json({ profile });
+    return NextResponse.json({ profile: normalizedProfile });
   } catch (error) {
     console.error("[profile] GET error:", error);
     return NextResponse.json(
@@ -102,7 +108,8 @@ export async function POST(request: Request) {
       isPublic: profileData.isPublic !== undefined ? profileData.isPublic : true, // Default to public
       userId: userId,
       createdAt: userData?.profile?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      linkCount: typeof userData?.profile?.linkCount === "number" ? userData.profile.linkCount : 0
     };
 
     // Only include optional fields if they have values (Firestore doesn't allow undefined)

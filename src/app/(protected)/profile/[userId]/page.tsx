@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Edit, MessageCircle, Heart, Send, Calendar, GraduationCap, Image as ImageIcon, X, MessageSquare } from "lucide-react";
+import { ArrowLeft, Edit, MessageCircle, Heart, Send, Calendar, GraduationCap, Image as ImageIcon, X, MessageSquare, Bookmark } from "lucide-react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 
@@ -15,9 +15,23 @@ import { useToast } from "@/hooks/use-toast";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import type { UserProfile } from "@/types/profile";
 import type { Post } from "@/types/post";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type ProfileViewPageProps = {
   params: { userId: string };
+};
+
+type LinkSummary = {
+  id: string;
+  createdAt?: string | null;
+  otherUser: {
+    userId: string;
+    name: string;
+    profilePictureUrl?: string | null;
+    currentSchool?: string | null;
+    educationLevel?: UserProfile["educationLevel"] | null;
+    researchInterests: string[];
+  };
 };
 
 export default function ProfileViewPage({ params }: ProfileViewPageProps) {
@@ -35,7 +49,16 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [commentingOnPost, setCommentingOnPost] = useState<string | null>(null);
   const [newComment, setNewComment] = useState("");
-
+  const [feedPosts, setFeedPosts] = useState<Post[]>([]);
+  const [loadingFeed, setLoadingFeed] = useState(true);
+  const [activeProfileTab, setActiveProfileTab] = useState<"posts" | "liked" | "saved">("posts");
+  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const [links, setLinks] = useState<LinkSummary[]>([]);
+  const [linksLoading, setLinksLoading] = useState(true);
+  const [linksDialogOpen, setLinksDialogOpen] = useState(false);
+  const savedStorageKey = user ? `icebreaker:saved:${user.uid}` : null;
+  const viewerId = user?.uid || "";
+ 
   const isOwnProfile = user?.uid === params.userId;
 
   // Fetch profile
@@ -57,6 +80,33 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
 
     fetchProfile();
   }, [params.userId]);
+ 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!savedStorageKey) {
+      setSavedPostIds([]);
+      return;
+    }
+
+    try {
+      const stored = window.localStorage.getItem(savedStorageKey);
+      if (stored) {
+        const parsed = JSON.parse(stored) as string[];
+        setSavedPostIds(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setSavedPostIds([]);
+      }
+    } catch (error) {
+      console.error("Failed to parse saved posts from storage", error);
+      setSavedPostIds([]);
+    }
+  }, [savedStorageKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!savedStorageKey) return;
+    window.localStorage.setItem(savedStorageKey, JSON.stringify(savedPostIds));
+  }, [savedPostIds, savedStorageKey]);
 
   // Fetch posts
   useEffect(() => {
@@ -82,6 +132,75 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
 
     fetchPosts();
   }, [params.userId]);
+
+  useEffect(() => {
+    const fetchLinks = async () => {
+      setLinksLoading(true);
+      try {
+        const response = await fetch(`/api/links?userId=${params.userId}`);
+        if (response.ok) {
+          const data = await response.json();
+          const fetchedLinks: LinkSummary[] = data.links || [];
+          setLinks(fetchedLinks);
+
+          setProfile((prev) =>
+            prev ? { ...prev, linkCount: typeof data.total === "number" ? data.total : fetchedLinks.length } : prev
+          );
+        } else {
+          setLinks([]);
+        }
+      } catch (error) {
+        console.error("[ProfilePage] Error fetching links:", error);
+        setLinks([]);
+      } finally {
+        setLinksLoading(false);
+      }
+    };
+
+    fetchLinks();
+  }, [params.userId]);
+
+  useEffect(() => {
+    const fetchFeed = async () => {
+      setLoadingFeed(true);
+      try {
+        const response = await fetch("/api/posts/feed");
+        if (response.ok) {
+          const data = await response.json();
+          setFeedPosts(data.posts || []);
+        }
+      } catch (error) {
+        console.error("[ProfilePage] Error fetching feed posts:", error);
+      } finally {
+        setLoadingFeed(false);
+      }
+    };
+
+    fetchFeed();
+  }, []);
+
+  const combinedPosts = useMemo(() => {
+    const map = new Map<string, Post>();
+    [...feedPosts, ...posts].forEach((post) => {
+      map.set(post.id, post);
+    });
+    return Array.from(map.values());
+  }, [feedPosts, posts]);
+
+  const likedPosts = useMemo(
+    () => combinedPosts.filter((post) => post.likedBy?.includes(profile?.userId || "")),
+    [combinedPosts, profile?.userId]
+  );
+
+  const savedPosts = useMemo(
+    () => combinedPosts.filter((post) => savedPostIds.includes(post.id)),
+    [combinedPosts, savedPostIds]
+  );
+
+  const updatePostCollections = (postId: string, updater: (post: Post) => Post) => {
+    setPosts((prev) => prev.map((post) => (post.id === postId ? updater(post) : post)));
+    setFeedPosts((prev) => prev.map((post) => (post.id === postId ? updater(post) : post)));
+  };
 
   const handleCreatePost = async () => {
     if (!user || !newPost.trim()) return;
@@ -125,6 +244,7 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         const data = await response.json();
         console.log("[ProfilePage] Post created successfully:", data.post);
         setPosts([data.post, ...posts]);
+        setFeedPosts((prev) => [data.post, ...prev.filter((post) => post.id !== data.post.id)]);
         setNewPost("");
         setPostImage(null);
         toast({
@@ -160,22 +280,28 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
   };
 
   const handleLike = async (postId: string) => {
-    if (!user) return;
+    if (!viewerId) return;
 
     try {
       const response = await fetch(`/api/posts/${postId}/like`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: user.uid })
+        body: JSON.stringify({ userId: viewerId })
       });
 
       if (response.ok) {
         const data = await response.json();
-        setPosts(posts.map(post =>
-          post.id === postId
-            ? { ...post, likes: data.likes, likedBy: data.liked ? [...post.likedBy, user.uid] : post.likedBy.filter(id => id !== user.uid) }
-            : post
-        ));
+        updatePostCollections(postId, (post) => {
+          const likedBy = data.liked
+            ? Array.from(new Set([...(post.likedBy || []), viewerId]))
+            : (post.likedBy || []).filter((id) => id !== viewerId);
+
+          return {
+            ...post,
+            likes: data.likes,
+            likedBy
+          };
+        });
       }
     } catch (error) {
       console.error("Error liking post:", error);
@@ -197,11 +323,10 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
 
       if (response.ok) {
         const data = await response.json();
-        setPosts(posts.map(post =>
-          post.id === postId
-            ? { ...post, comments: [...post.comments, data.comment] }
-            : post
-        ));
+        updatePostCollections(postId, (post) => ({
+          ...post,
+          comments: [...(post.comments || []), data.comment]
+        }));
         setNewComment("");
         setCommentingOnPost(null);
         toast({
@@ -217,6 +342,22 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
         variant: "destructive"
       });
     }
+  };
+
+  const handleToggleSave = (postId: string) => {
+    if (!viewerId || !savedStorageKey) {
+      toast({
+        title: "Sign in to save posts",
+        description: "Create an account or sign in to keep track of saved posts.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setSavedPostIds((prev) => {
+      const isSaved = prev.includes(postId);
+      return isSaved ? prev.filter((id) => id !== postId) : [...prev, postId];
+    });
   };
 
   const handleDeletePost = async (postId: string) => {
@@ -235,8 +376,8 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
       });
 
       if (response.ok) {
-        // Remove post from local state
-        setPosts(posts.filter(post => post.id !== postId));
+        setPosts((prev) => prev.filter((post) => post.id !== postId));
+        setFeedPosts((prev) => prev.filter((post) => post.id !== postId));
         toast({
           title: "Post deleted",
           description: "Your post has been removed"
@@ -277,6 +418,184 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
       </div>
     );
   }
+
+  const profileFirstName = profile.name?.split(" ")[0] || "This user";
+  const linkCount = typeof profile.linkCount === "number" ? profile.linkCount : links.length;
+  const profileTabs: Array<{ id: "posts" | "liked" | "saved"; label: string }> = [
+    { id: "posts", label: "Posts" },
+    { id: "liked", label: "Liked" },
+    { id: "saved", label: "Saved" }
+  ];
+  const displayPosts =
+    activeProfileTab === "posts"
+      ? posts
+      : activeProfileTab === "liked"
+        ? likedPosts
+        : savedPosts;
+  const isTabLoading = activeProfileTab === "posts" ? loadingPosts : loadingFeed;
+
+  const renderPostCard = (post: Post) => {
+    const hasLiked = post.likedBy?.includes(viewerId);
+    const hasSaved = savedPostIds.includes(post.id);
+    const comments = post.comments || [];
+    const totalComments = comments.length;
+    const isCommenting = commentingOnPost === post.id;
+    const postInitials =
+      post.userName?.substring(0, 2).toUpperCase() ||
+      profile.name?.substring(0, 2).toUpperCase() ||
+      "??";
+    const viewerInitials = user?.email?.substring(0, 2).toUpperCase() || "ME";
+
+    return (
+      <Card key={post.id} className="rounded-2xl border border-border/60 bg-card/95 shadow-sm">
+        <CardContent className="space-y-6 p-6">
+          <div className="flex items-start gap-4">
+            <Avatar className="h-11 w-11 border border-border/60">
+              <AvatarImage src={post.userProfilePicture} alt={post.userName} />
+              <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                {postInitials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <Link href={`/profile/${post.userId}`} className="hover:underline">
+                    <p className="text-sm font-semibold text-foreground sm:text-base">{post.userName}</p>
+                  </Link>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDistanceToNow(new Date(post.timestamp), { addSuffix: true })}
+                  </p>
+                </div>
+                {post.userId === viewerId && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDeletePost(post.id)}
+                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+            {post.content}
+          </p>
+
+          {post.imageUrl && (
+            <img
+              src={post.imageUrl}
+              alt="Post"
+              className="max-h-96 w-full rounded-xl border border-border/60 object-cover"
+            />
+          )}
+
+          <div className="flex flex-wrap items-center gap-4 border-t border-border/60 pt-4 text-sm text-muted-foreground">
+            <button
+              onClick={() => handleLike(post.id)}
+              aria-pressed={hasLiked}
+              className={`group flex items-center gap-2 rounded-md px-3 py-2 transition-colors ${
+                hasLiked ? "text-red-600" : "hover:bg-muted/50"
+              }`}
+            >
+              <Heart
+                className={`h-5 w-5 transition-transform ${
+                  hasLiked ? "scale-105 fill-current" : "group-hover:text-red-600"
+                }`}
+              />
+              <span className="font-medium">{hasLiked ? "Liked" : "Like"}</span>
+              <span>{post.likes ?? 0}</span>
+            </button>
+            <button
+              onClick={() => setCommentingOnPost(isCommenting ? null : post.id)}
+              className="flex items-center gap-2 rounded-md px-3 py-2 transition-colors hover:bg-muted/50"
+            >
+              <MessageSquare className="h-5 w-5" />
+              <span className="font-medium">Comment</span>
+              <span>{totalComments}</span>
+            </button>
+            <button
+              onClick={() => handleToggleSave(post.id)}
+              aria-pressed={hasSaved}
+              className={`group flex items-center gap-2 rounded-md px-3 py-2 transition-colors ${
+                hasSaved ? "text-primary" : "hover:bg-muted/50"
+              } disabled:pointer-events-none disabled:opacity-60`}
+              disabled={!viewerId}
+            >
+              <Bookmark
+                className={`h-5 w-5 transition-transform ${
+                  hasSaved ? "fill-current" : "group-hover:text-primary"
+                }`}
+              />
+              <span className="font-medium">{hasSaved ? "Saved" : "Save"}</span>
+            </button>
+          </div>
+
+          {totalComments > 0 && (
+            <div className="space-y-3 border-t border-border/60 pt-4">
+              {comments.map((comment, idx) => {
+                const commentKey = (comment as any)?.id ?? idx;
+                const commentInitials = comment.userName?.substring(0, 2).toUpperCase() || "NC";
+                return (
+                  <div key={commentKey} className="flex gap-3">
+                    <Avatar className="h-8 w-8 border border-border/60">
+                      <AvatarImage src={comment.userProfilePicture} alt={comment.userName} />
+                      <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
+                        {commentInitials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 rounded-xl bg-muted/40 px-4 py-3">
+                      <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
+                      <p className="text-sm text-muted-foreground">{comment.content}</p>
+                      {comment.timestamp && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {isCommenting && (
+            <div className="flex gap-3 border-t border-border/60 pt-4">
+              <Avatar className="h-8 w-8 border border-border/60">
+                <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
+                  {viewerInitials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-1 items-start gap-2">
+                <Textarea
+                  rows={2}
+                  placeholder="Add a comment..."
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleComment(post.id);
+                    }
+                  }}
+                  className="min-h-[60px] flex-1 resize-none"
+                />
+                <Button
+                  size="sm"
+                  onClick={() => handleComment(post.id)}
+                  disabled={!newComment.trim()}
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
@@ -354,259 +673,250 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                   </Button>
                 </div>
               )}
-            </div>
 
-            {/* Research Description */}
-            {profile.researchDescription && (
-              <div className="border-t border-border pt-4">
-                <h3 className="font-semibold mb-2">About</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                  {profile.researchDescription}
-                </p>
-              </div>
-            )}
-
-            {/* Research Interests */}
-            {profile.researchInterests && profile.researchInterests.length > 0 && (
-              <div className="border-t border-border pt-4 mt-4">
-                <h3 className="font-semibold mb-3">Research Interests</h3>
-                <div className="flex flex-wrap gap-2">
-                  {profile.researchInterests.map((interest, idx) => (
-                    <Badge key={idx} variant="secondary" className="text-sm">
-                      #{interest.toLowerCase().replace(/\s+/g, '')}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Create Post Section (Only for own profile) */}
-        {isOwnProfile && (
-          <Card>
-            <CardContent className="p-4 space-y-3">
-              <div className="flex items-center gap-3">
-                <Avatar className="h-10 w-10">
-                  <AvatarImage src={profile.profilePictureUrl} />
-                  <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                    {profile.name?.substring(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1 space-y-2">
-                  <Textarea
-                    placeholder="Share your research updates, findings, or ideas..."
-                    value={newPost}
-                    onChange={(e) => setNewPost(e.target.value)}
-                    rows={3}
-                    className="resize-none"
-                  />
-                  {postImage && (
-                    <div className="relative inline-block">
-                      <img 
-                        src={URL.createObjectURL(postImage)} 
-                        alt="Preview" 
-                        className="max-h-48 rounded-lg"
-                      />
-                      <Button
-                        variant="destructive"
-                        size="icon"
-                        className="absolute top-2 right-2 h-6 w-6"
-                        onClick={() => setPostImage(null)}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <label className="cursor-pointer">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => setPostImage(e.target.files?.[0] || null)}
-                  />
-                  <Button variant="ghost" size="sm" asChild>
-                    <span>
-                      <ImageIcon className="mr-2 h-4 w-4" />
-                      {postImage ? "Change Image" : "Add Image"}
-                    </span>
-                  </Button>
-                </label>
-                <Button
-                  onClick={handleCreatePost}
-                  disabled={!newPost.trim() || posting || uploadingImage}
-                  size="sm"
-                  className="bg-blue-600 hover:bg-blue-700"
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setLinksDialogOpen(true)}
+                  className="rounded-xl border border-border/60 bg-muted/20 px-6 py-3 text-center shadow-sm transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
-                  <Send className="mr-2 h-4 w-4" />
-                  {uploadingImage ? "Uploading..." : posting ? "Posting..." : "Post"}
-                </Button>
+                  <span className="block text-xl font-semibold text-foreground">{linkCount}</span>
+                  <span className="text-xs uppercase tracking-wide text-muted-foreground">Links</span>
+                </button>
               </div>
-            </CardContent>
-          </Card>
-        )}
 
-        {/* Posts Section */}
-        <div className="space-y-4">
-          <h3 className="font-semibold text-lg">
-            {isOwnProfile ? "Your Posts" : "Posts"}
-          </h3>
-          
-          {loadingPosts ? (
-            <div className="space-y-4">
-              {[1, 2].map((i) => (
-                <Card key={i} className="animate-pulse">
-                  <CardContent className="p-6">
-                    <div className="space-y-3">
-                      <div className="h-4 bg-muted rounded w-3/4" />
-                      <div className="h-4 bg-muted rounded w-full" />
-                      <div className="h-4 bg-muted rounded w-5/6" />
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+              {/* Research Description */}
+              {profile.researchDescription && (
+                <div className="border-t border-border pt-4">
+                  <h3 className="font-semibold mb-2">About</h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                    {profile.researchDescription}
+                  </p>
+                </div>
+              )}
+
+              {/* Research Interests */}
+              {profile.researchInterests && profile.researchInterests.length > 0 && (
+                <div className="border-t border-border pt-4 mt-4">
+                  <h3 className="font-semibold mb-3">Research Interests</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {profile.researchInterests.map((interest, idx) => (
+                      <Badge key={idx} variant="secondary" className="text-sm">
+                        #{interest.toLowerCase().replace(/\s+/g, '')}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
-          ) : posts.length === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="py-12 text-center">
-                <p className="text-sm text-muted-foreground">
-                  {isOwnProfile ? "You haven't shared any research posts yet" : "No posts yet"}
-                </p>
+
+            {/* Create Post Section (Only for own profile) */}
+            {isOwnProfile && (
+              <Card>
+                <CardContent className="p-4 space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-10 w-10">
+                      <AvatarImage src={profile.profilePictureUrl} />
+                      <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                        {profile.name?.substring(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 space-y-2">
+                      <Textarea
+                        placeholder="Share your research updates, findings, or ideas..."
+                        value={newPost}
+                        onChange={(e) => setNewPost(e.target.value)}
+                        rows={3}
+                        className="resize-none"
+                      />
+                      {postImage && (
+                        <div className="relative inline-block">
+                          <img 
+                            src={URL.createObjectURL(postImage)} 
+                            alt="Preview" 
+                            className="max-h-48 rounded-lg"
+                          />
+                          <Button
+                            variant="destructive"
+                            size="icon"
+                            className="absolute top-2 right-2 h-6 w-6"
+                            onClick={() => setPostImage(null)}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <label className="cursor-pointer">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => setPostImage(e.target.files?.[0] || null)}
+                      />
+                      <Button variant="ghost" size="sm" asChild>
+                        <span>
+                          <ImageIcon className="mr-2 h-4 w-4" />
+                          {postImage ? "Change Image" : "Add Image"}
+                        </span>
+                      </Button>
+                    </label>
+                    <Button
+                      onClick={handleCreatePost}
+                      disabled={!newPost.trim() || posting || uploadingImage}
+                      size="sm"
+                      className="bg-blue-600 hover:bg-blue-700"
+                    >
+                      <Send className="mr-2 h-4 w-4" />
+                      {uploadingImage ? "Uploading..." : posting ? "Posting..." : "Post"}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Posts Section */}
+            <Card className="border border-border/60 bg-card/95 shadow-sm">
+              <div className="grid grid-cols-3 divide-x divide-border border-b border-border text-center">
+                {profileTabs.map(({ id, label }) => {
+                  const isActive = activeProfileTab === id;
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => setActiveProfileTab(id)}
+                      className={`relative flex flex-col items-center justify-center gap-1 px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors sm:text-xs ${
+                        isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span
+                        className={`absolute inset-x-6 bottom-0 h-[3px] rounded-full transition-colors ${
+                          isActive ? "bg-primary" : "bg-transparent"
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              <CardContent className="space-y-6 p-6">
+                {isTabLoading ? (
+                  <div className="space-y-4">
+                    {[1, 2].map((item) => (
+                      <div
+                        key={item}
+                        className="animate-pulse space-y-3 rounded-2xl border border-border/50 bg-muted/20 p-5"
+                      >
+                        <div className="h-4 w-1/3 rounded bg-muted" />
+                        <div className="h-4 w-5/6 rounded bg-muted" />
+                        <div className="h-4 w-2/3 rounded bg-muted" />
+                      </div>
+                    ))}
+                  </div>
+                ) : displayPosts.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 p-10 text-center text-sm text-muted-foreground">
+                    {activeProfileTab === "posts"
+                      ? isOwnProfile
+                        ? "You haven't shared any research posts yet."
+                        : `${profileFirstName} hasn't posted yet.`
+                      : activeProfileTab === "liked"
+                        ? `${profileFirstName} hasn't liked any posts yet.`
+                        : isOwnProfile
+                          ? "You haven't saved any posts yet."
+                          : "Saved posts are private to the account owner."}
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {displayPosts.map((post) => renderPostCard(post))}
+                  </div>
+                )}
               </CardContent>
             </Card>
+          </CardContent>
+        </Card>
+      </main>
+ 
+      <Dialog open={linksDialogOpen} onOpenChange={setLinksDialogOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-semibold">Links ({linkCount})</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              {isOwnProfile
+                ? "These are the people you’ve linked with."
+                : `${profileFirstName}’s accepted links.`}
+            </p>
+          </DialogHeader>
+          {linksLoading ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[1, 2, 3, 4].map((item) => (
+                <div
+                  key={`profile-links-skeleton-${item}`}
+                  className="space-y-3 rounded-xl border border-border/50 bg-muted/30 p-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-12 w-12 rounded-full bg-muted animate-pulse" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 w-1/2 rounded bg-muted animate-pulse" />
+                      <div className="h-3 w-1/3 rounded bg-muted animate-pulse" />
+                    </div>
+                  </div>
+                  <div className="h-3 w-2/3 rounded bg-muted animate-pulse" />
+                </div>
+              ))}
+            </div>
+          ) : links.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-8 text-center text-sm text-muted-foreground">
+              <p>
+                {isOwnProfile
+                  ? "You haven’t accepted any links yet. Visit Discover to find new collaborators."
+                  : `${profileFirstName} hasn’t accepted any links yet.`}
+              </p>
+            </div>
           ) : (
-            <div className="space-y-4">
-              {posts.map((post) => {
-                const hasLiked = post.likedBy?.includes(user?.uid || "");
-                const isCommenting = commentingOnPost === post.id;
-                
-                return (
-                  <Card key={post.id}>
-                    <CardContent className="p-6">
-                      <div className="flex items-start gap-3 mb-4">
-                        <Avatar className="h-10 w-10">
-                          <AvatarImage src={post.userProfilePicture} />
-                          <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                            {post.userName?.substring(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1">
-                          <h4 className="font-semibold text-sm">{post.userName}</h4>
-                          <p className="text-xs text-muted-foreground">
-                            {formatDistanceToNow(new Date(post.timestamp), { addSuffix: true })}
-                          </p>
-                        </div>
-                        {isOwnProfile && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeletePost(post.id)}
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </div>
-                      
-                      <p className="text-sm leading-relaxed whitespace-pre-wrap mb-4">
-                        {post.content}
-                      </p>
-
-                      {/* Post Image */}
-                      {post.imageUrl && (
-                        <img
-                          src={post.imageUrl}
-                          alt="Post"
-                          className="rounded-lg w-full mb-4 max-h-96 object-cover"
-                        />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {links.map((link) => (
+                <div
+                  key={link.id}
+                  className="space-y-4 rounded-xl border border-border/60 bg-card/95 p-4 shadow-sm"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-12 w-12 border border-border/60">
+                      <AvatarImage src={link.otherUser.profilePictureUrl ?? undefined} alt={link.otherUser.name} />
+                      <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                        {link.otherUser.name.substring(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 space-y-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{link.otherUser.name}</p>
+                      {link.otherUser.currentSchool && (
+                        <p className="truncate text-xs text-muted-foreground">{link.otherUser.currentSchool}</p>
                       )}
-
-                      {/* Actions */}
-                      <div className="flex items-center gap-6 text-muted-foreground border-t border-border pt-3">
-                        <button
-                          onClick={() => handleLike(post.id)}
-                          className={`flex items-center gap-2 transition-colors ${
-                            hasLiked ? "text-red-600" : "hover:text-red-600"
-                          }`}
-                        >
-                          <Heart className={`h-4 w-4 ${hasLiked ? "fill-current" : ""}`} />
-                          <span className="text-xs">{post.likes || 0}</span>
-                        </button>
-                        <button
-                          onClick={() => setCommentingOnPost(isCommenting ? null : post.id)}
-                          className="flex items-center gap-2 hover:text-blue-600 transition-colors"
-                        >
-                          <MessageSquare className="h-4 w-4" />
-                          <span className="text-xs">{post.comments?.length || 0}</span>
-                        </button>
-                      </div>
-
-                      {/* Comments Section */}
-                      {post.comments && post.comments.length > 0 && (
-                        <div className="mt-4 space-y-3 border-t border-border pt-4">
-                          {post.comments.map((comment) => (
-                            <div key={comment.id} className="flex gap-2">
-                              <Avatar className="h-6 w-6 flex-shrink-0">
-                                <AvatarImage src={comment.userProfilePicture} />
-                                <AvatarFallback className="text-xs bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                                  {comment.userName?.substring(0, 2).toUpperCase()}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="flex-1 bg-muted rounded-lg px-3 py-2">
-                                <p className="font-semibold text-xs">{comment.userName}</p>
-                                <p className="text-sm">{comment.content}</p>
-                                <p className="text-xs text-muted-foreground mt-1">
-                                  {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
-                                </p>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Comment Input */}
-                      {isCommenting && (
-                        <div className="mt-4 flex gap-2 items-start border-t border-border pt-4">
-                          <Avatar className="h-8 w-8 flex-shrink-0">
-                            <AvatarFallback className="text-xs bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                              {user?.email?.substring(0, 2).toUpperCase() || "ME"}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1 flex gap-2">
-                            <input
-                              type="text"
-                              placeholder="Write a comment..."
-                              value={newComment}
-                              onChange={(e) => setNewComment(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && !e.shiftKey) {
-                                  e.preventDefault();
-                                  handleComment(post.id);
-                                }
-                              }}
-                              className="flex-1 px-3 py-2 rounded-lg border border-input bg-background text-sm"
-                            />
-                            <Button
-                              size="sm"
-                              onClick={() => handleComment(post.id)}
-                              disabled={!newComment.trim()}
-                            >
-                              <Send className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
+                    </div>
+                  </div>
+                  {link.otherUser.researchInterests?.length ? (
+                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                      {link.otherUser.researchInterests.slice(0, 5).map((interest) => (
+                        <Badge key={`${link.id}-${interest}`} variant="outline">
+                          #{interest.toLowerCase().replace(/\s+/g, "")}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex gap-2">
+                    <Button variant="outline" className="flex-1" asChild>
+                      <Link href={`/profile/${link.otherUser.userId}`}>View Profile</Link>
+                    </Button>
+                    <Button size="sm" className="flex-1" asChild>
+                      <Link href={`/connect/${link.otherUser.userId}`}>Message</Link>
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
-        </div>
-      </main>
+        </DialogContent>
+      </Dialog>
 
       {/* Bottom Navigation - Mobile */}
       <nav className="fixed bottom-0 left-0 right-0 bg-card border-t border-border sm:hidden z-40">
