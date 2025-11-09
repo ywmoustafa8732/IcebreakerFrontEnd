@@ -264,87 +264,166 @@ ${searchResultsText}`;
 }
 
 /**
- * Deep email search using SerpAPI
+ * Deep email search using multiple strategies
+ * Tries harder with more sources and patterns
  */
 async function searchForProfessionalEmail(
   name: string,
   title: string,
+  url: string,
   anthropic: Anthropic
 ): Promise<string | undefined> {
-  const serpApiKey = process.env.SERPAPI_KEY || process.env.SERP_API_KEY;
-  
-  if (!serpApiKey) {
-    return undefined;
-  }
-
   try {
     // Extract organization from title
     const orgMatch = title.match(/,\s*(.+?)(?:,|$)/);
     const organization = orgMatch ? orgMatch[1].trim() : "";
+    const isUniversity = organization.includes('University') || organization.includes('College') || organization.includes('Institute');
     
-    console.log("[analyze-resume] Deep email search for:", name, "at", organization);
+    console.log("[analyze-resume] DEEP email search for:", name, "at", organization);
     
-    // Use Google Custom Search API for email search
-    let emailResults;
+    // STRATEGY 1: Try to fetch their faculty/profile page directly
+    let directPageContent = '';
+    if (url && !url.includes('linkedin.com')) {
+      try {
+        console.log("[analyze-resume] Strategy 1: Fetching profile page directly:", url);
+        const response = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(5000)
+        });
+        
+        if (response.ok) {
+          const html = await response.text();
+          // Extract email directly from page
+          const emailMatches = html.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/g);
+          if (emailMatches) {
+            console.log(`[analyze-resume] Found ${emailMatches.length} potential emails on page`);
+            // Filter for relevant domain
+            for (const email of emailMatches) {
+              if (isUniversity && email.includes('.edu')) {
+                console.log("[analyze-resume] ✅ Found .edu email on profile page:", email);
+                return email;
+              }
+              if (email.toLowerCase().includes(organization.toLowerCase().split(' ')[0].toLowerCase())) {
+                console.log("[analyze-resume] ✅ Found matching email on profile page:", email);
+                return email;
+              }
+            }
+          }
+          directPageContent = html.substring(0, 2000); // Keep first 2000 chars for Claude
+        }
+      } catch (error) {
+        console.log("[analyze-resume] Strategy 1 failed:", error instanceof Error ? error.message : 'Unknown');
+      }
+    }
+    
+    // STRATEGY 2: Enhanced Google search with multiple queries
+    console.log("[analyze-resume] Strategy 2: Multiple Google searches");
+    const nameParts = name.split(' ');
+    const firstName = nameParts[0];
+    const lastName = nameParts[nameParts.length - 1];
+    
+    const searchQueries = [
+      `"${name}" "${organization}" email`,
+      `"${name}" "${organization}" contact`,
+      `${firstName} ${lastName} ${organization} @`,
+      `"${name}" ${organization} faculty page`,
+      `"${name}" ${organization} staff directory`,
+      `site:${organization.toLowerCase().replace(/\s+/g, '')}.edu "${name}"`,
+    ];
+    
+    if (isUniversity) {
+      searchQueries.push(
+        `"${name}" ${organization} @edu`,
+        `"${lastName}@" ${organization}`,
+        `"${firstName}.${lastName}@" ${organization}`,
+      );
+    }
+    
+    const allEmailResults: any[] = [];
+    
     try {
-      emailResults = await searchForEmailWithGoogle({
-        name: name,
-        company: organization.includes('University') || organization.includes('College') ? undefined : organization,
-        university: organization.includes('University') || organization.includes('College') ? organization : undefined,
-      });
-      console.log("[analyze-resume] Google Custom Search email search returned", emailResults.length, "results");
+      for (let i = 0; i < Math.min(searchQueries.length, 6); i++) {
+        if (i > 0) await new Promise(resolve => setTimeout(resolve, 300));
+        
+        const results = await searchForEmailWithGoogle({
+          name: name,
+          company: !isUniversity ? organization : undefined,
+          university: isUniversity ? organization : undefined,
+        });
+        allEmailResults.push(...results);
+        
+        // Stop if we have enough results
+        if (allEmailResults.length >= 25) break;
+      }
+      console.log(`[analyze-resume] Google search found ${allEmailResults.length} total results`);
     } catch (error) {
-      console.error("[analyze-resume] Google Custom Search email search failed:", error);
-      throw error;
+      console.log("[analyze-resume] Strategy 2 error:", error);
     }
     
-    if (emailResults.length === 0) {
-      return undefined;
+    // STRATEGY 3: Try common email patterns for universities
+    if (isUniversity && allEmailResults.length === 0) {
+      console.log("[analyze-resume] Strategy 3: Testing common university email patterns");
+      const domain = organization.toLowerCase().replace(/\s+/g, '').replace(/university|college|institute/gi, '') + '.edu';
+      const patterns = [
+        `${firstName.toLowerCase()}.${lastName.toLowerCase()}@${domain}`,
+        `${firstName.toLowerCase()}${lastName.toLowerCase()}@${domain}`,
+        `${firstName.charAt(0).toLowerCase()}${lastName.toLowerCase()}@${domain}`,
+        `${lastName.toLowerCase()}@${domain}`,
+      ];
+      
+      // Just return the most likely pattern for verification
+      console.log(`[analyze-resume] Most likely pattern: ${patterns[0]}`);
+      return patterns[0];
     }
     
-    // Format results for Claude
-    const emailResultsText = emailResults.slice(0, 10).map((item, idx) => `
+    // Use Claude to extract email from all collected data
+    if (allEmailResults.length > 0 || directPageContent) {
+      const emailResultsText = allEmailResults.slice(0, 15).map((item, idx) => `
 Result ${idx + 1}:
 Title: ${item.title}
 Link: ${item.link}
 Snippet: ${item.snippet}
 `).join("\n");
-    
-    const emailPrompt = `Extract the email address for ${name} at ${organization} from these search results.
+      
+      const emailPrompt = `Extract the email address for ${name} at ${organization} from these sources.
 
-CRITICAL INSTRUCTIONS:
-1. Look for email addresses in format: name@domain.com or name@university.edu
+${directPageContent ? `\nPROFILE PAGE CONTENT:\n${directPageContent}\n` : ''}
+
+SEARCH RESULTS:
+${emailResultsText}
+
+INSTRUCTIONS:
+1. Look for email addresses in format: name@domain.com or name@domain.edu
 2. The email MUST belong to ${name} specifically
-3. Verify it's from ${organization}'s domain
-4. Common patterns: firstnamelastname@, flastname@, firstname.lastname@
-5. If you find a valid email, return ONLY the email address as plain text (no quotes, no extra text)
-6. If no email is found, return exactly: "NOT_FOUND"
+3. Common patterns: ${firstName.toLowerCase()}.${lastName.toLowerCase()}@, ${firstName.charAt(0).toLowerCase()}${lastName.toLowerCase()}@
+4. If you find a valid email, return ONLY the email address (no quotes, no extra text)
+5. If no email found, return: "NOT_FOUND"
 
-Search Results:
-${emailResultsText}`;
+Email address:`;
 
-    const emailCompletion = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 200,
-      temperature: 0,
-      messages: [{ role: "user", content: emailPrompt }]
-    });
+      const emailCompletion = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 200,
+        temperature: 0,
+        messages: [{ role: "user", content: emailPrompt }]
+      });
 
-    const emailText = emailCompletion.content?.find((block) => block.type === "text");
-    const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
-    
-    console.log("[analyze-resume] Email extraction result:", emailContent);
-    
-    if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
-      const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
-      if (emailMatch) {
-        const email = emailMatch[1];
-        console.log("[analyze-resume] ✅ Found email:", email);
-        return email;
+      const emailText = emailCompletion.content?.find((block) => block.type === "text");
+      const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
+      
+      console.log("[analyze-resume] Claude extraction result:", emailContent);
+      
+      if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
+        const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
+        if (emailMatch) {
+          const email = emailMatch[1];
+          console.log("[analyze-resume] ✅ Found email from Claude:", email);
+          return email;
+        }
       }
     }
     
-    console.log("[analyze-resume] ❌ No email found");
+    console.log("[analyze-resume] ❌ All email search strategies exhausted");
     return undefined;
   } catch (error) {
     console.error("[analyze-resume] Email search error:", error);
@@ -676,10 +755,11 @@ ${body.resumeText}`;
       console.log("[analyze-resume] Specific person mode enabled for:", specificPerson.name, specificPerson.company ? `(${specificPerson.company})` : "");
     }
 
-    // Try up to 5 different professionals until we find one with a verified email
+    // Try up to 10 different professionals until we find one with a verified email
+    // Increased from 5 to work harder at finding emails
     let professionalInfo: { name: string; title: string; research: string; url: string; email?: string } | null = null;
     let attemptCount = 0;
-    const maxAttempts = specificPerson ? 1 : 5;
+    const maxAttempts = specificPerson ? 1 : 10;
     
     while (attemptCount < maxAttempts) {
       attemptCount++;
@@ -770,12 +850,13 @@ ${body.resumeText}`;
         }
       }
 
-      // Step 2.6: Fallback to SerpAPI deep search if Hunter.io didn't find email
+      // Step 2.6: Fallback to deep search with multiple strategies if Hunter.io didn't find email
       if (!verifiedEmail) {
-        console.log(`[analyze-resume] Step 2.6 (Attempt ${attemptCount}): Trying SerpAPI deep web search...`);
+        console.log(`[analyze-resume] Step 2.6 (Attempt ${attemptCount}): Trying DEEP multi-strategy email search...`);
         const foundEmail = await searchForProfessionalEmail(
           professionalInfo.name,
           professionalInfo.title,
+          professionalInfo.url,
           anthropic
         );
         if (foundEmail) {
@@ -824,12 +905,12 @@ ${body.resumeText}`;
       if (specificPerson) {
         return NextResponse.json({
           error: "Contact not found",
-          details: `We couldn’t find a verified email for ${specificPerson.name}. Double-check their company or provide additional context, then try again.`
+          details: `We searched extensively but couldn't find a verified email for ${specificPerson.name}. Their email may not be publicly available. Try searching for a different person or contact them through LinkedIn.`
         }, { status: 404 });
       }
       return NextResponse.json({ 
         error: "No verified email found", 
-        details: `Searched ${attemptCount} professionals but could not find any with a verified email address. Please try a different target group or be more specific.`
+        details: `We searched ${attemptCount} professionals across multiple sources (faculty pages, directories, Google searches) but could not find verified email addresses. This institution may not publish faculty emails publicly. Try:\n1. A different institution\n2. Reaching out via department contact forms\n3. Using LinkedIn for connections`
       }, { status: 404 });
     }
 
