@@ -2,6 +2,7 @@
 
 **Generated:** $(date)  
 **Status:** ✅ **RUNNING SUCCESSFULLY**
+**Last Redeploy Trigger:** _Manual refresh to capture latest email-generation improvements_
 
 ---
 
