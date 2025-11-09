@@ -25,9 +25,10 @@ const EDUCATION_LEVELS: { value: EducationLevel; label: string }[] = [
 
 type ProfileFormProps = {
   onComplete?: () => void;
+  disabled?: boolean;
 };
 
-export function ProfileForm({ onComplete }: ProfileFormProps) {
+export function ProfileForm({ onComplete, disabled = false }: ProfileFormProps) {
   const { user } = useFirebaseUser();
   const { toast } = useToast();
   const router = useRouter();
@@ -85,7 +86,7 @@ export function ProfileForm({ onComplete }: ProfileFormProps) {
 
   const handlePictureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !user) return;
+    if (!file || !user || disabled) return;
 
     // Validate file type
     if (!file.type.startsWith("image/")) {
@@ -143,7 +144,7 @@ export function ProfileForm({ onComplete }: ProfileFormProps) {
   };
 
   const handleRemovePicture = async () => {
-    if (!user) return;
+    if (!user || disabled) return;
 
     try {
       const response = await fetch("/api/profile/picture", {
@@ -172,10 +173,12 @@ export function ProfileForm({ onComplete }: ProfileFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!user) {
+    if (!user || disabled) {
       toast({
         title: "Not authenticated",
-        description: "Please sign in to save your profile",
+        description: disabled
+          ? "Profile recovery is required before you can save changes."
+          : "Please sign in to save your profile",
         variant: "destructive"
       });
       return;
@@ -244,6 +247,7 @@ export function ProfileForm({ onComplete }: ProfileFormProps) {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-6">
+          <fieldset disabled={disabled} className="space-y-6">
           {/* Profile Picture */}
           <div className="space-y-2">
             <Label>Profile Picture</Label>
@@ -405,8 +409,8 @@ export function ProfileForm({ onComplete }: ProfileFormProps) {
 
           {/* Submit Button */}
           <div className="flex gap-4">
-            <Button type="submit" disabled={loading} className="flex-1">
-              {loading ? "Saving..." : "Save Profile"}
+            <Button type="submit" disabled={loading || disabled} className="flex-1">
+              {loading ? "Saving..." : disabled ? "Complete recovery first" : "Save Profile"}
             </Button>
             <Button 
               type="button" 
@@ -417,6 +421,7 @@ export function ProfileForm({ onComplete }: ProfileFormProps) {
               Cancel
             </Button>
           </div>
+          </fieldset>
         </form>
       </CardContent>
     </Card>

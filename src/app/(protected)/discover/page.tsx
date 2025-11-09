@@ -745,11 +745,13 @@ export default function DiscoverPage() {
 
       if (response.ok) {
         const data = await response.json();
-        setPosts(posts.map(post =>
-          post.id === postId
-            ? { ...post, comments: [...post.comments, data.comment] }
-            : post
-        ));
+        setPosts((prev) =>
+          prev.map((post) =>
+            post.id === postId
+              ? { ...post, comments: [...post.comments, data.comment] }
+              : post
+          )
+        );
         setNewComment("");
         setCommentingOnPost(null);
         toast({
@@ -762,6 +764,50 @@ export default function DiscoverPage() {
       toast({
         title: "Failed to comment",
         description: "Please try again",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleDeleteComment = async (postId: string, commentId: string) => {
+    if (!user) return;
+
+    if (!confirm("Delete your comment?")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/posts/${postId}/comment/${commentId}/delete`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.uid })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to delete comment");
+      }
+
+      setPosts((prev) =>
+        prev.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                comments: post.comments.filter((comment) => comment.id !== commentId)
+              }
+            : post
+        )
+      );
+
+      toast({
+        title: "Comment deleted",
+        description: "Your comment has been removed."
+      });
+    } catch (error) {
+      console.error("Error deleting comment:", error);
+      toast({
+        title: "Failed to delete comment",
+        description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
       });
     }
@@ -782,7 +828,7 @@ export default function DiscoverPage() {
       });
 
       if (response.ok) {
-        setPosts(posts.filter(post => post.id !== postId));
+        setPosts((prev) => prev.filter((post) => post.id !== postId));
         toast({
           title: "Post deleted",
           description: "Your post has been removed"
@@ -1125,27 +1171,48 @@ export default function DiscoverPage() {
 
                 {post.comments.length > 0 && (
                   <div className="space-y-4 border-t border-border/60 pt-4">
-                    {post.comments.map((comment, idx) => (
-                      <div key={`${post.id}-comment-${idx}`} className="flex gap-3">
-                        <Link href={`/profile/${comment.userId}`}>
-                          <Avatar className="h-8 w-8 border border-border/60">
-                            <AvatarImage src={comment.userProfilePicture} alt={comment.userName} />
-                            <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
-                              {comment.userName?.substring(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                        </Link>
-                        <div className="flex-1 rounded-2xl bg-muted/60 px-4 py-3">
-                          <Link href={`/profile/${comment.userId}`} className="hover:underline">
-                            <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
+                    {post.comments.map((comment, idx) => {
+                      const key = comment.id || `${post.id}-comment-${idx}`;
+                      const canDeleteComment = comment.userId === user?.uid && comment.id;
+
+                      return (
+                        <div key={key} className="flex gap-3">
+                          <Link href={`/profile/${comment.userId}`}>
+                            <Avatar className="h-8 w-8 border border-border/60">
+                              <AvatarImage src={comment.userProfilePicture} alt={comment.userName} />
+                              <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white text-xs">
+                                {comment.userName?.substring(0, 2).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
                           </Link>
-                          <p className="text-sm text-muted-foreground">{comment.content}</p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
-                          </p>
+                          <div className="flex-1 rounded-2xl bg-muted/60 px-4 py-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <Link href={`/profile/${comment.userId}`} className="hover:underline">
+                                  <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
+                                </Link>
+                                <p className="text-sm text-muted-foreground whitespace-pre-line break-words">
+                                  {comment.content}
+                                </p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
+                                </p>
+                              </div>
+                              {canDeleteComment && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                  onClick={() => handleDeleteComment(post.id, comment.id!)}
+                                >
+                                  Delete
+                                </Button>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 

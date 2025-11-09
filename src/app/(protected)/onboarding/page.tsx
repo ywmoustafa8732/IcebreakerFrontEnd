@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 
@@ -10,57 +10,98 @@ import { ProfileForm } from "@/components/profile/profile-form";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import { useTutorial } from "@/hooks/use-tutorial";
 import { TutorialOverlay } from "@/components/tutorial/tutorial-overlay";
+import { useToast } from "@/hooks/use-toast";
 
 export default function OnboardingPage() {
   const { user } = useFirebaseUser();
   const router = useRouter();
   const [checkingProfile, setCheckingProfile] = useState(true);
   const [hasProfile, setHasProfile] = useState(false);
+  const [deletedProfileInfo, setDeletedProfileInfo] = useState<{ recoverUntil?: string | null } | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const { step, goToStep, completeStep, skipTutorial } = useTutorial(user?.uid);
   const [profileOverlayDismissed, setProfileOverlayDismissed] = useState(false);
   const showProfileOverlay = step === "profile" && !profileOverlayDismissed;
   const profileExistsInitially = useRef<boolean | null>(null);
+  const redirectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const { toast } = useToast();
 
-  useEffect(() => {
-    let redirectTimeout: ReturnType<typeof setTimeout> | undefined;
+  const fetchProfileStatus = useCallback(async () => {
+    if (!user) return;
 
-    const checkProfile = async () => {
-      if (!user) return;
+    setCheckingProfile(true);
+    setDeletedProfileInfo(null);
 
-      try {
-        const response = await fetch(`/api/profile?userId=${user.uid}`);
-        if (response.ok) {
-          const data = await response.json();
-          if (data.profile && data.profile.name) {
-            if (profileExistsInitially.current === null) {
-              profileExistsInitially.current = true;
+    try {
+      const response = await fetch(`/api/profile?userId=${user.uid}&includeDeleted=true`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.profile && data.profile.name) {
+          if (profileExistsInitially.current === null) {
+            profileExistsInitially.current = true;
+          }
+          setHasProfile(true);
+          setDeletedProfileInfo(null);
+          if (step === "profile") {
+            completeStep("profile");
+          }
+          if (profileExistsInitially.current) {
+            if (redirectTimeoutRef.current) {
+              clearTimeout(redirectTimeoutRef.current);
             }
-            setHasProfile(true);
-            if (step === "profile") {
-              completeStep("profile");
-            }
-            if (profileExistsInitially.current) {
-              redirectTimeout = setTimeout(() => router.push("/discover"), 1000);
-            }
-          } else if (profileExistsInitially.current === null) {
+            redirectTimeoutRef.current = setTimeout(() => router.push("/discover"), 1000);
+          }
+        } else {
+          setHasProfile(false);
+          if (profileExistsInitially.current === null) {
             profileExistsInitially.current = false;
           }
+          if (redirectTimeoutRef.current) {
+            clearTimeout(redirectTimeoutRef.current);
+            redirectTimeoutRef.current = null;
+          }
         }
-      } catch (error) {
-        console.error("Error checking profile:", error);
-      } finally {
-        setCheckingProfile(false);
+      } else if (response.status === 410) {
+        const data = await response.json().catch(() => ({}));
+        setHasProfile(false);
+        setDeletedProfileInfo({
+          recoverUntil: data?.recoverUntil ?? null
+        });
+        if (profileExistsInitially.current === null) {
+          profileExistsInitially.current = true;
+        }
+        if (redirectTimeoutRef.current) {
+          clearTimeout(redirectTimeoutRef.current);
+          redirectTimeoutRef.current = null;
+        }
+      } else if (response.status === 404) {
+        setHasProfile(false);
+        if (profileExistsInitially.current === null) {
+          profileExistsInitially.current = false;
+        }
+        if (redirectTimeoutRef.current) {
+          clearTimeout(redirectTimeoutRef.current);
+          redirectTimeoutRef.current = null;
+        }
+      } else {
+        console.error("Unexpected profile check response:", response.status, await response.text());
       }
-    };
+    } catch (error) {
+      console.error("Error checking profile:", error);
+    } finally {
+      setCheckingProfile(false);
+    }
+  }, [user, step, completeStep, router]);
 
-    checkProfile();
-
+  useEffect(() => {
+    if (!user) return;
+    fetchProfileStatus();
     return () => {
-      if (redirectTimeout) {
-        clearTimeout(redirectTimeout);
+      if (redirectTimeoutRef.current) {
+        clearTimeout(redirectTimeoutRef.current);
       }
     };
-  }, [user, router, step, completeStep]);
+  }, [user, fetchProfileStatus]);
 
   useEffect(() => {
     if (user && step === "welcome") {
@@ -94,6 +135,12 @@ export default function OnboardingPage() {
     );
   }
 
+  const recoverDeadline = deletedProfileInfo?.recoverUntil
+    ? new Date(deletedProfileInfo.recoverUntil)
+    : null;
+  const isRecoveryActive = recoverDeadline ? recoverDeadline.getTime() > Date.now() : false;
+  const formattedDeadline = recoverDeadline ? recoverDeadline.toLocaleString() : null;
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
       {/* Header */}
@@ -108,48 +155,124 @@ export default function OnboardingPage() {
 
       {/* Content */}
       <main className="max-w-2xl mx-auto px-4 py-8">
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Create Your Profile</CardTitle>
-            <CardDescription>
-              Let's set up your profile so you can connect with other researchers, share your work, and collaborate!
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6">
-              <h3 className="font-semibold text-sm mb-2 text-blue-900 dark:text-blue-100">What you'll be able to do:</h3>
-              <ul className="space-y-2 text-sm text-blue-800 dark:text-blue-200">
-                <li className="flex items-center gap-2">
-                  <span className="text-blue-600">✓</span>
-                  <span>Browse and connect with researchers</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="text-blue-600">✓</span>
-                  <span>Share your research posts and updates</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="text-blue-600">✓</span>
-                  <span>Message other researchers</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="text-blue-600">✓</span>
-                  <span>Like and comment on posts</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="text-blue-600">✓</span>
-                  <span>Use AI-powered outreach tools</span>
-                </li>
-              </ul>
-            </div>
-          </CardContent>
-        </Card>
+        {deletedProfileInfo ? (
+          <Card className="mb-6 border-destructive/40 bg-destructive/5">
+            <CardHeader>
+              <CardTitle className="text-destructive">Recover your profile</CardTitle>
+              <CardDescription>
+                We found a profile that was deleted. You can restore it within 30 days of deletion.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {formattedDeadline && (
+                <p className="text-sm text-muted-foreground">
+                  Recovery window ends on <span className="font-medium text-foreground">{formattedDeadline}</span>.
+                </p>
+              )}
+              {!isRecoveryActive ? (
+                <p className="text-sm text-muted-foreground">
+                  The recovery window has expired. You can create a new profile below.
+                </p>
+              ) : (
+                <Button
+                  onClick={async () => {
+                    if (!user) return;
+                    setRecovering(true);
+                    try {
+                      const response = await fetch("/api/profile/recover", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ userId: user.uid, requesterId: user.uid })
+                      });
+                      if (response.ok) {
+                        toast({
+                          title: "Profile recovered",
+                          description: "Welcome back! We've restored your profile and posts."
+                        });
+                        setDeletedProfileInfo(null);
+                        await fetchProfileStatus();
+                      } else if (response.status === 410) {
+                        toast({
+                          title: "Recovery expired",
+                          description: "The recovery window has closed. Please create a new profile.",
+                          variant: "destructive"
+                        });
+                        setDeletedProfileInfo((info) => (info ? { ...info, recoverUntil: null } : info));
+                      } else {
+                        const errorData = await response.json().catch(() => ({}));
+                        toast({
+                          title: "Failed to recover",
+                          description: errorData.error || "Please try again later.",
+                          variant: "destructive"
+                        });
+                      }
+                    } catch (error) {
+                      console.error("Failed to recover profile:", error);
+                      toast({
+                        title: "Failed to recover",
+                        description: "Something went wrong. Please try again.",
+                        variant: "destructive"
+                      });
+                    } finally {
+                      setRecovering(false);
+                    }
+                  }}
+                  disabled={recovering}
+                >
+                  {recovering ? "Restoring..." : "Restore profile"}
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ) : null}
 
-        <ProfileForm
-          onComplete={() => {
-            completeStep("profile");
-            router.push("/discover");
-          }}
-        />
+        {(!deletedProfileInfo || !isRecoveryActive) && (
+          <>
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Create Your Profile</CardTitle>
+                <CardDescription>
+                  Let's set up your profile so you can connect with other researchers, share your work, and collaborate!
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6">
+                  <h3 className="font-semibold text-sm mb-2 text-blue-900 dark:text-blue-100">What you'll be able to do:</h3>
+                  <ul className="space-y-2 text-sm text-blue-800 dark:text-blue-200">
+                    <li className="flex items-center gap-2">
+                      <span className="text-blue-600">✓</span>
+                      <span>Browse and connect with researchers</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="text-blue-600">✓</span>
+                      <span>Share your research posts and updates</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="text-blue-600">✓</span>
+                      <span>Message other researchers</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="text-blue-600">✓</span>
+                      <span>Like and comment on posts</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="text-blue-600">✓</span>
+                      <span>Use AI-powered outreach tools</span>
+                    </li>
+                  </ul>
+                </div>
+              </CardContent>
+            </Card>
+
+            <ProfileForm
+              disabled={Boolean(deletedProfileInfo && isRecoveryActive)}
+              onComplete={() => {
+                completeStep("profile");
+                router.push("/discover");
+              }}
+            />
+          </>
+        )}
       </main>
 
       {showProfileOverlay ? (
