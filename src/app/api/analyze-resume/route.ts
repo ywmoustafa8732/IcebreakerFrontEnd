@@ -154,33 +154,45 @@ Display Link: ${item.displayed_link || ''}
     const resumeFocusDescription = researchInterests ? `Focus keywords from the user's background: ${researchInterests}` : '';
     const intentDescription = emailPurpose ? `User-stated purpose for contacting them: ${emailPurpose}` : '';
 
-    const parsePrompt = `You are analyzing deep search results (LinkedIn, company websites, press releases, etc.) to identify ONE REAL professional who matches the user's requested audience.
+    const parsePrompt = `You are analyzing search results to find ONE REAL professional who matches the target audience.
 
-Target persona from user: ${targetDescription}
-${requiredInstitution ? `REQUIRED ORGANIZATION: ${requiredInstitution} — the person MUST be affiliated with this organization.` : ''}
-${resumeFocusDescription}
-${intentDescription}
+TARGET AUDIENCE: ${targetDescription}
+${requiredInstitution ? `\nREQUIRED ORGANIZATION: ${requiredInstitution} — MUST work at this company/institution.` : ''}
+${resumeFocusDescription ? `\n${resumeFocusDescription}` : ''}
+${intentDescription ? `\n${intentDescription}` : ''}
 
-CRITICAL INSTRUCTIONS:
-1. Find a REAL person's name (no placeholder names).
-${specificPerson ? `1a. The user specifically asked for ${specificPerson.name}${specificPerson.company ? ` from ${specificPerson.company}` : ''}. Prioritize confirming this exact individual. If you are not confident the results contain this person, set "name" to "NOT_FOUND".` : ''}
-2. Prioritize LinkedIn profiles, official company/team pages, reputable directories.
-3. Skip anyone already contacted: ${Array.from(usedNames).join(", ")}
-4. Extract their ACTUAL name, current title/role, employer/organization, and a concise summary of what they work on.
-5. Capture any email address visible in snippets (format: name@company.com) but leave blank if none is present.
-6. Return ONLY valid JSON — do not include explanations outside of the JSON block.
-7. Choose someone who clearly matches the user's requested role/industry.
+YOUR TASK:
+1. **Find a REAL person** with a full name (first + last name) from the search results
+${specificPerson ? `   - User specifically requested: ${specificPerson.name}${specificPerson.company ? ` at ${specificPerson.company}` : ''}\n   - Only return this person if you find them, otherwise return "NOT_FOUND"` : '   - Look for professionals matching the target role/industry'}
+2. **Prioritize these sources:**
+   - LinkedIn profiles (most reliable for current info)
+   - Official company "Team" or "About" pages
+   - University faculty directories
+   - Professional profiles on company websites
+3. **Skip these people** (already contacted): ${Array.from(usedNames).join(", ") || "none"}
+4. **Extract key info:**
+   - Full name (First Last)
+   - Current title and company (be specific: "VP of Investment Banking, Goldman Sachs")
+   - What they work on (their focus area, not just job title)
+   - Profile URL (LinkedIn preferred)
+   - Email if visible in snippet
+5. **Quality check:**
+   - Name must be 2+ words (first + last minimum)
+   - Title must include both role AND company
+   - Must clearly match target audience${requiredInstitution ? ` and work at ${requiredInstitution}` : ''}
 
-Required JSON format:
+RETURN ONLY THIS JSON (no extra text):
 {
-  "name": "Full Name (e.g., Jane Smith)",
-  "title": "Role and company (e.g., Vice President, JPMorgan Chase)",
-  "research": "Brief description of their focus/expertise",
-  "url": "Profile/page URL (LinkedIn, company site, faculty page, etc.)",
-  "email": "email@domain.com"
+  "name": "FirstName LastName",
+  "title": "Role, Company Name",
+  "research": "What they focus on (e.g., 'M&A deals in tech sector', 'machine learning research', etc.)",
+  "url": "https://profile-url",
+  "email": "email@domain.com (or leave empty)"
 }
 
-Search Results:
+${specificPerson ? 'If you cannot confidently identify the requested person, return {"name": "NOT_FOUND", "title": "", "research": "", "url": "", "email": ""}' : 'If no suitable match found, return {"name": "NOT_FOUND", "title": "", "research": "", "url": "", "email": ""}'}
+
+SEARCH RESULTS TO ANALYZE:
 ${searchResultsText}`;
 
     const parseCompletion = await anthropic.messages.create({
@@ -349,6 +361,66 @@ function extractCompanyName(targetGroup: string): string {
 }
 
 /**
+ * Fetch and extract relevant content from a web page for richer context
+ * Returns summary of what the person does based on their profile page
+ */
+async function fetchProfileContext(url: string, personName: string): Promise<string | null> {
+  try {
+    console.log(`[analyze-resume] Fetching profile context from: ${url}`);
+    
+    // Skip certain domains that don't allow scraping or are unhelpful
+    const skipDomains = ['linkedin.com/in/', 'twitter.com', 'x.com', 'facebook.com'];
+    if (skipDomains.some(domain => url.includes(domain))) {
+      console.log(`[analyze-resume] Skipping profile fetch for ${url} (unsupported domain)`);
+      return null;
+    }
+    
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      },
+      signal: AbortSignal.timeout(5000) // 5 second timeout
+    });
+    
+    if (!response.ok) {
+      console.log(`[analyze-resume] Failed to fetch ${url}: ${response.status}`);
+      return null;
+    }
+    
+    const html = await response.text();
+    
+    // Extract text content (simple approach - remove HTML tags)
+    const textContent = html
+      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    
+    // Find relevant sections around the person's name
+    const nameParts = personName.split(' ');
+    const lastName = nameParts[nameParts.length - 1];
+    const relevantStart = textContent.toLowerCase().indexOf(lastName.toLowerCase());
+    
+    if (relevantStart === -1) {
+      console.log(`[analyze-resume] Could not find ${personName} in page content`);
+      return null;
+    }
+    
+    // Extract ~500 characters around the name mention
+    const contextStart = Math.max(0, relevantStart - 200);
+    const contextEnd = Math.min(textContent.length, relevantStart + 800);
+    const context = textContent.substring(contextStart, contextEnd);
+    
+    console.log(`[analyze-resume] ✅ Extracted profile context (${context.length} chars)`);
+    return context;
+  } catch (error) {
+    console.log(`[analyze-resume] Error fetching profile: ${error instanceof Error ? error.message : 'Unknown'}`);
+    return null;
+  }
+}
+
+/**
  * Extract institution/organization from target group or email purpose
  * Handles universities, companies, organizations
  */
@@ -424,6 +496,16 @@ function namesMatch(foundName: string, requestedName: string): boolean {
   return normalize(foundName).includes(normalize(requestedName)) || normalize(requestedName).includes(normalize(foundName));
 }
 
+// Known company names to avoid treating as person names
+const KNOWN_COMPANIES = new Set([
+  "goldman sachs", "morgan stanley", "jp morgan", "jpmorgan", "bank of america",
+  "citigroup", "citi", "wells fargo", "barclays", "credit suisse", "ubs",
+  "deutsche bank", "hsbc", "google", "microsoft", "amazon", "meta", "facebook",
+  "apple", "netflix", "tesla", "uber", "airbnb", "stripe", "salesforce",
+  "oracle", "ibm", "intel", "nvidia", "amd", "blackrock", "vanguard",
+  "mckinsey", "bcg", "bain", "deloitte", "pwc", "kpmg", "ey"
+]);
+
 function detectSpecificPersonTarget(input?: string): SpecificPersonTarget | null {
   if (!input) return null;
 
@@ -435,11 +517,28 @@ function detectSpecificPersonTarget(input?: string): SpecificPersonTarget | null
     .replace(/message\s+/gi, "")
     .trim();
 
+  // Check if this is a known company name - if so, don't treat as specific person
+  const lowerCleaned = cleaned.toLowerCase();
+  for (const company of KNOWN_COMPANIES) {
+    if (lowerCleaned.includes(company)) {
+      console.log(`[analyze-resume] Detected company name "${company}" in input, not treating as specific person`);
+      return null;
+    }
+  }
+
   const nameMatches = Array.from(cleaned.matchAll(/([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/g))
     .map(match => match[1].trim())
     .filter(candidate => {
       const words = candidate.split(/\s+/);
       if (words.length < 2 || words.length > 4) return false;
+      
+      // Check if any word is a known company
+      for (const word of words) {
+        if (KNOWN_COMPANIES.has(word.toLowerCase())) {
+          return false;
+        }
+      }
+      
       return words.every(word => {
         const lower = word.toLowerCase();
         return word[0] === word[0].toUpperCase() && word.slice(1) === word.slice(1).toLowerCase() && !GENERIC_ROLE_WORDS.has(lower);
@@ -596,26 +695,41 @@ ${body.resumeText}`;
           specificPerson
         );
       } catch (error) {
-        // If error is due to institution mismatch, already contacted, or JSON parsing issues, continue to next
-        if (error instanceof Error && (
-            error.message.includes('required institution') || 
-            error.message.includes('already contacted') ||
-            error.message.includes('Could not extract JSON') ||
-            error.message.includes('Missing required professional information') ||
-            error.message.includes('Specific person mismatch')
-        )) {
-          console.log(`[analyze-resume] ${error.message}, trying next professional...`);
-          continue;
+        // Comprehensive error handling with specific retry logic
+        if (error instanceof Error) {
+          const errorMsg = error.message;
+          
+          // Recoverable errors - try next professional
+          const recoverableErrors = [
+            'required institution',
+            'already contacted', 
+            'Could not extract JSON',
+            'Missing required professional information',
+            'Specific person mismatch',
+            'Professional not at required institution'
+          ];
+          
+          if (recoverableErrors.some(msg => errorMsg.includes(msg))) {
+            console.log(`[analyze-resume] Recoverable error: ${errorMsg}, trying next professional...`);
+            continue;
+          }
+          
+          // Specific person not found - stop searching
+          if (specificPerson && (errorMsg.includes('Could not confirm') || errorMsg.includes('No search results'))) {
+            console.log(`[analyze-resume] Cannot find specific person: ${errorMsg}`);
+            break;
+          }
+          
+          // API rate limit or overload - wait and retry
+          if (errorMsg.includes('rate limit') || errorMsg.includes('429') || errorMsg.includes('overloaded')) {
+            console.log(`[analyze-resume] API rate limit hit, waiting before retry...`);
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            continue;
+          }
         }
-        if (error instanceof Error && specificPerson && error.message.includes('Could not confirm')) {
-          console.log(`[analyze-resume] ${error.message}`);
-          break;
-        }
-        if (error instanceof Error && specificPerson && error.message.includes('No search results')) {
-          console.log(`[analyze-resume] ${error.message}`);
-          break;
-        }
-        // For other errors, propagate
+        
+        // Unrecoverable error - propagate
+        console.error(`[analyze-resume] Unrecoverable error:`, error);
         throw error;
       }
       
@@ -719,8 +833,9 @@ ${body.resumeText}`;
       }, { status: 404 });
     }
 
-    // Step 3: Fetch Google Scholar data for academic recipients
-    let scholarInfo = '';
+    // Step 3: Enrich professional data with parallel lookups
+    console.log("[analyze-resume] Step 3: Enriching professional data with parallel lookups...");
+    
     const recipientType = detectRecipientType({
       title: professionalInfo.title,
       research: `${professionalInfo.research || ''} ${body.targetGroup || ''}`.trim(),
@@ -736,25 +851,41 @@ ${body.resumeText}`;
                       professionalInfo.title.toLowerCase().includes('phd') ||
                       professionalInfo.title.toLowerCase().includes('dr.');
     
-    if (isAcademic) {
-      console.log("[analyze-resume] Academic recipient detected, fetching Google Scholar profile...");
+    // Run multiple enrichment tasks in parallel for speed
+    const [scholarInfo, profileContext] = await Promise.all([
+      // 1. Fetch Google Scholar data if academic
+      (async () => {
+        if (isAcademic) {
+          console.log("[analyze-resume] Fetching Google Scholar profile...");
+          const affiliationMatch = professionalInfo.title.match(/(?:at|,)\s+([A-Z][a-zA-Z\s&]+(?:University|Institute|College|Lab))/);
+          const affiliation = affiliationMatch ? affiliationMatch[1].trim() : undefined;
+          
+          const scholarProfile = await searchGoogleScholar({
+            name: professionalInfo.name,
+            affiliation: affiliation
+          });
+          
+          if (scholarProfile && scholarProfile.recentPublications.length > 0) {
+            console.log(`[analyze-resume] ✅ Found ${scholarProfile.recentPublications.length} publications`);
+            return formatScholarInfoForEmail(scholarProfile);
+          }
+        }
+        return '';
+      })(),
       
-      // Extract affiliation/university from title
-      const affiliationMatch = professionalInfo.title.match(/(?:at|,)\s+([A-Z][a-zA-Z\s&]+(?:University|Institute|College|Lab))/);
-      const affiliation = affiliationMatch ? affiliationMatch[1].trim() : undefined;
-      
-      const scholarProfile = await searchGoogleScholar({
-        name: professionalInfo.name,
-        affiliation: affiliation
-      });
-      
-      if (scholarProfile && scholarProfile.recentPublications.length > 0) {
-        scholarInfo = formatScholarInfoForEmail(scholarProfile);
-        console.log(`[analyze-resume] ✅ Found ${scholarProfile.recentPublications.length} publications for ${professionalInfo.name}`);
-      } else {
-        console.log(`[analyze-resume] No Google Scholar data found for ${professionalInfo.name}`);
-      }
-    }
+      // 2. Fetch profile page content for additional context
+      (async () => {
+        if (professionalInfo.url) {
+          const context = await fetchProfileContext(professionalInfo.url, professionalInfo.name);
+          return context || '';
+        }
+        return '';
+      })()
+    ]);
+    
+    console.log("[analyze-resume] ✅ Data enrichment complete");
+    console.log("[analyze-resume] - Scholar data:", scholarInfo ? 'Yes' : 'No');
+    console.log("[analyze-resume] - Profile context:", profileContext ? `Yes (${profileContext.length} chars)` : 'No');
     
     // Step 4: Generate personalized email based on USER INPUT
     console.log("[analyze-resume] Step 4: Generating personalized email");
@@ -787,16 +918,17 @@ IMPORTANT: Follow the user's requested audience and purpose before relying on th
 RECIPIENT: ${professionalInfo.name} (${professionalInfo.title})
 Primary focus of their work: ${recipientDescriptor}
 ${userGuidanceSection}
-${scholarInfo ? `
-**RECIPIENT PROFILE DETAILS (Google Scholar / search context):**
-${scholarInfo}
+${scholarInfo || profileContext ? `
+**RECIPIENT PROFILE DETAILS:**
+${scholarInfo ? `\n${scholarInfo}\n` : ''}
+${profileContext ? `\nProfile context: ${profileContext}\n` : ''}
 
-Reference at least ONE concrete publication, project, deal, or initiative from above to prove you've done real research.
+✅ CRITICAL: Reference at least ONE concrete detail from above (publication, project, deal, initiative, or responsibility) to prove you've done real research. Be specific - use actual names of projects/papers/deals, not generic descriptions.
 ` : `
 **WORK CONTEXT FROM SEARCH RESULTS:**
 Based on their profile: ${recipientDescriptor}
 
-Highlight specific facets of their work (projects, deals, initiatives, responsibilities). Avoid generic praise.
+Highlight specific facets of their work (projects, deals, initiatives, responsibilities). Make connections to their actual work, not generic praise.
 `}
 
 ${templateGuidance}
