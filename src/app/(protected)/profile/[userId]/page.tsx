@@ -243,7 +243,7 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
       if (response.ok) {
         const data = await response.json();
         console.log("[ProfilePage] Post created successfully:", data.post);
-        setPosts([data.post, ...posts]);
+        setPosts((prev) => [data.post, ...prev]);
         setFeedPosts((prev) => [data.post, ...prev.filter((post) => post.id !== data.post.id)]);
         setNewPost("");
         setPostImage(null);
@@ -339,6 +339,44 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
       toast({
         title: "Failed to comment",
         description: "Please try again",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleDeleteComment = async (postId: string, commentId: string) => {
+    if (!user) return;
+
+    if (!confirm("Delete your comment?")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/posts/${postId}/comment/${commentId}/delete`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.uid })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to delete comment");
+      }
+
+      updatePostCollections(postId, (post) => ({
+        ...post,
+        comments: (post.comments || []).filter((comment) => comment.id !== commentId)
+      }));
+
+      toast({
+        title: "Comment deleted",
+        description: "Your comment has been removed."
+      });
+    } catch (error) {
+      console.error("Error deleting comment:", error);
+      toast({
+        title: "Failed to delete comment",
+        description: error instanceof Error ? error.message : "Please try again",
         variant: "destructive"
       });
     }
@@ -536,8 +574,9 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
           {totalComments > 0 && (
             <div className="space-y-3 border-t border-border/60 pt-4">
               {comments.map((comment, idx) => {
-                const commentKey = (comment as any)?.id ?? idx;
+                const commentKey = comment.id || idx;
                 const commentInitials = comment.userName?.substring(0, 2).toUpperCase() || "NC";
+                const canDeleteComment = comment.userId === viewerId && comment.id;
                 return (
                   <div key={commentKey} className="flex gap-3">
                     <Avatar className="h-8 w-8 border border-border/60">
@@ -547,13 +586,29 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 rounded-xl bg-muted/40 px-4 py-3">
-                      <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
-                      <p className="text-sm text-muted-foreground">{comment.content}</p>
-                      {comment.timestamp && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
-                        </p>
-                      )}
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">{comment.userName}</p>
+                          <p className="text-sm text-muted-foreground whitespace-normal break-words">
+                            {comment.content}
+                          </p>
+                          {comment.timestamp && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true })}
+                            </p>
+                          )}
+                        </div>
+                        {canDeleteComment && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => handleDeleteComment(post.id, comment.id!)}
+                          >
+                            Delete
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -701,7 +756,11 @@ export default function ProfileViewPage({ params }: ProfileViewPageProps) {
                   <h3 className="font-semibold mb-3">Research Interests</h3>
                   <div className="flex flex-wrap gap-2">
                     {profile.researchInterests.map((interest, idx) => (
-                      <Badge key={idx} variant="secondary" className="text-sm">
+                      <Badge
+                        key={idx}
+                        variant="secondary"
+                        className="max-w-full break-words whitespace-normal px-2 py-1 text-sm"
+                      >
                         #{interest.toLowerCase().replace(/\s+/g, '')}
                       </Badge>
                     ))}

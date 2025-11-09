@@ -745,11 +745,11 @@ export default function DiscoverPage() {
 
       if (response.ok) {
         const data = await response.json();
-        setPosts(posts.map(post =>
-          post.id === postId
-            ? { ...post, comments: [...post.comments, data.comment] }
-            : post
-        ));
+        setPosts((prev) =>
+          prev.map((post) =>
+            post.id === postId ? { ...post, comments: [...post.comments, data.comment] } : post
+          )
+        );
         setNewComment("");
         setCommentingOnPost(null);
         toast({
@@ -782,7 +782,7 @@ export default function DiscoverPage() {
       });
 
       if (response.ok) {
-        setPosts(posts.filter(post => post.id !== postId));
+        setPosts((prev) => prev.filter((post) => post.id !== postId));
         toast({
           title: "Post deleted",
           description: "Your post has been removed"
@@ -938,12 +938,12 @@ export default function DiscoverPage() {
                         </AvatarFallback>
                       </Avatar>
                     </Link>
-                    <div className="min-w-0 space-y-2">
+                    <div className="min-w-0 max-w-full space-y-2 sm:max-w-sm">
                       <Link href={`/profile/${link.otherUser.userId}`} className="block hover:underline">
                         <h3 className="truncate text-xl font-semibold text-foreground">{link.otherUser.name}</h3>
                       </Link>
                       {link.otherUser.currentSchool && (
-                        <p className="text-sm text-muted-foreground">{link.otherUser.currentSchool}</p>
+                        <p className="truncate text-sm text-muted-foreground">{link.otherUser.currentSchool}</p>
                       )}
                       {link.otherUser.educationLevel && (
                         <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -980,7 +980,11 @@ export default function DiscoverPage() {
                 {link.otherUser.researchInterests?.length ? (
                   <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                     {link.otherUser.researchInterests.slice(0, 6).map((interest) => (
-                      <Badge key={`${link.id}-${interest}`} variant="outline">
+                      <Badge
+                        key={`${link.id}-${interest}`}
+                        variant="outline"
+                        className="max-w-full break-words whitespace-normal px-2 py-1 text-xs font-medium"
+                      >
                         #{interest.toLowerCase().replace(/\s+/g, "")}
                       </Badge>
                     ))}
@@ -1374,7 +1378,7 @@ export default function DiscoverPage() {
                           </AvatarFallback>
                         </Avatar>
                       </Link>
-                      <div className="min-w-0 space-y-2">
+                      <div className="min-w-0 max-w-full space-y-2 sm:max-w-xs">
                         <Link href={`/profile/${profile.userId}`} className="block hover:underline">
                           <h3 className="truncate text-lg font-semibold text-foreground">{profile.name}</h3>
                         </Link>
@@ -1413,7 +1417,11 @@ export default function DiscoverPage() {
                   {profile.researchInterests?.length ? (
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                       {profile.researchInterests.slice(0, 6).map((interest) => (
-                        <Badge key={`${profile.userId}-${interest}`} variant="outline">
+                        <Badge
+                          key={`${profile.userId}-${interest}`}
+                          variant="outline"
+                          className="max-w-full break-words whitespace-normal px-2 py-1 text-xs font-medium"
+                        >
                           #{interest.toLowerCase().replace(/\s+/g, "")}
                         </Badge>
                       ))}
@@ -1585,7 +1593,7 @@ export default function DiscoverPage() {
                             <Badge
                               key={interest}
                               variant="secondary"
-                              className="max-w-full break-words bg-muted px-2 py-1 text-xs leading-snug"
+                              className="max-w-full break-words whitespace-normal bg-muted px-2 py-1 text-xs leading-snug"
                             >
                               #{interest.toLowerCase().replace(/\s+/g, "")}
                             </Badge>
@@ -1887,15 +1895,19 @@ export default function DiscoverPage() {
                       )}
                     </div>
                   </div>
-                  {link.otherUser.researchInterests?.length ? (
-                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      {link.otherUser.researchInterests.slice(0, 5).map((interest) => (
-                        <Badge key={`${link.id}-${interest}`} variant="outline">
-                          #{interest.toLowerCase().replace(/\s+/g, "")}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : null}
+                    {link.otherUser.researchInterests?.length ? (
+                      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                        {link.otherUser.researchInterests.slice(0, 5).map((interest) => (
+                          <Badge
+                            key={`${link.id}-${interest}`}
+                            variant="outline"
+                            className="max-w-full break-words whitespace-normal px-2 py-1 text-xs font-medium"
+                          >
+                            #{interest.toLowerCase().replace(/\s+/g, "")}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                   <div className="flex gap-2">
                     <Button variant="outline" className="flex-1" asChild>
                       <Link href={`/profile/${link.otherUser.userId}`}>View Profile</Link>
