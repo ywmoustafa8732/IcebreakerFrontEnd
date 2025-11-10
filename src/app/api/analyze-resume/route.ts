@@ -629,7 +629,7 @@ function matchesInstitution(professionalInfo: { title: string; url?: string }, r
   if (!requiredInstitution) return true;
   
   const normalizedRequired = requiredInstitution.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const titleLower = professionalInfo.title.toLowerCase();
+  const titleLower = (professionalInfo.title || '').toLowerCase();
   const urlLower = (professionalInfo.url || '').toLowerCase();
   
   // Check if institution appears in title or URL
@@ -858,6 +858,12 @@ ${body.resumeText}`;
     // Try up to 10 different professionals until we find one with a verified email
     // Increased from 5 to work harder at finding emails
     let professionalInfo: { name: string; title: string; research: string; url: string; email?: string } | null = null;
+    let fallbackProfessional: {
+      info: { name: string; title: string; research: string; url: string; email?: string };
+      email: string;
+      score: number;
+      reason: string;
+    } | null = null;
     let attemptCount = 0;
     const maxAttempts = specificPerson ? 1 : 10;
     
@@ -957,12 +963,23 @@ ${body.resumeText}`;
             verifiedEmail = hunterEmail;
             professionalInfo.email = hunterEmail;
             console.log(
-              `[analyze-resume] ✅ Hunter.io accepted email (${verification.status}, confidence ${confidence}): ${hunterEmail}`
+              `[analyze-resume] ✅ Hunter.io accepted email (${verification.status}, score ${confidence}): ${hunterEmail}`
             );
           } else {
             console.log(
-              `[analyze-resume] ⚠️ Hunter.io found email but verification failed (${verification.status}, confidence ${confidence})`
+              `[analyze-resume] ⚠️ Hunter.io found email but verification failed (${verification.status}, score ${confidence})`
             );
+            if (
+              confidence >= 60 &&
+              (!fallbackProfessional || confidence > fallbackProfessional.score)
+            ) {
+              fallbackProfessional = {
+                info: { ...professionalInfo, email: hunterEmail },
+                email: hunterEmail,
+                score: confidence,
+                reason: `Hunter.io status ${verification.status} (score ${confidence})`
+              };
+            }
           }
         }
       }
@@ -989,12 +1006,23 @@ ${body.resumeText}`;
             verifiedEmail = foundEmail;
             professionalInfo.email = foundEmail;
             console.log(
-              `[analyze-resume] ✅ SerpAPI email accepted (${verification.status}, confidence ${confidence}): ${foundEmail}`
+              `[analyze-resume] ✅ SerpAPI email accepted (${verification.status}, score ${confidence}): ${foundEmail}`
             );
           } else {
             console.log(
-              `[analyze-resume] ⚠️ SerpAPI email verification failed (${verification.status}, confidence ${confidence})`
+              `[analyze-resume] ⚠️ SerpAPI email verification failed (${verification.status}, score ${confidence})`
             );
+            if (
+              confidence >= 60 &&
+              (!fallbackProfessional || confidence > fallbackProfessional.score)
+            ) {
+              fallbackProfessional = {
+                info: { ...professionalInfo, email: foundEmail },
+                email: foundEmail,
+                score: confidence,
+                reason: `SerpAPI/Hunter status ${verification.status} (score ${confidence})`
+              };
+            }
           }
         }
       }
@@ -1025,6 +1053,13 @@ ${body.resumeText}`;
       }
     }
     
+    if ((!professionalInfo || !professionalInfo.email) && fallbackProfessional) {
+      professionalInfo = { ...fallbackProfessional.info, email: fallbackProfessional.email };
+      console.log(
+        `[analyze-resume] ⚠️ Using fallback email (${fallbackProfessional.reason}). Score ${fallbackProfessional.score}.`
+      );
+    }
+
     // Step 2.7: Check if we found a professional with verified email
     if (!professionalInfo || !professionalInfo.email) {
       console.log(`[analyze-resume] ❌ No verified email found after ${attemptCount} attempts`);
