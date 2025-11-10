@@ -35,6 +35,49 @@ type SpecificPersonTarget = {
   rawInput?: string;
 };
 
+function normalizeText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => normalizeText(item))
+      .filter((item) => item.length > 0)
+      .join(", ");
+  }
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>)
+      .map((item) => normalizeText(item))
+      .filter((item) => item.length > 0)
+      .join(", ");
+  }
+  return String(value);
+}
+
+function pickFirstString(source: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(source, key)) {
+      const normalized = normalizeText(source[key]).trim();
+      if (normalized) {
+        return normalized;
+      }
+    }
+  }
+  return "";
+}
+
+function extractHostname(url?: string | null): string | null {
+  if (!url || typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const hostname = new URL(normalized).hostname.replace(/^www\./, "");
+    return hostname || null;
+  } catch {
+    return null;
+  }
+}
+
 async function searchForProfessional(
   researchInterests: string,
   userId: string,
@@ -49,6 +92,9 @@ async function searchForProfessional(
     console.error("[analyze-resume] SerpAPI not configured");
     throw new Error("SerpAPI not configured. Please set SERPAPI_KEY in environment variables.");
   }
+
+  const normalizedTargetGroup = normalizeText(targetGroup).trim();
+  const normalizedEmailPurpose = normalizeText(emailPurpose).trim();
 
   try {
     // Get previously contacted people to avoid duplicates
@@ -70,15 +116,15 @@ async function searchForProfessional(
     
     // Use SerpAPI for deep search
     console.log("[analyze-resume] Using SerpAPI for deep search");
-    console.log("[analyze-resume] Target group:", targetGroup);
+    console.log("[analyze-resume] Target group:", normalizedTargetGroup);
     if (specificPerson) {
       console.log("[analyze-resume] Specific person requested:", specificPerson.name, specificPerson.company ? `(${specificPerson.company})` : "");
     }
     console.log("[analyze-resume] Research interests:", researchInterests);
     
     // Extract institution from target group or email purpose
-    const institutionFromTarget = extractInstitution(targetGroup || '');
-    const institutionFromPurpose = extractInstitution(emailPurpose || '');
+    const institutionFromTarget = extractInstitution(normalizedTargetGroup);
+    const institutionFromPurpose = extractInstitution(normalizedEmailPurpose);
     const requiredInstitution = institutionFromTarget || institutionFromPurpose;
     
     if (requiredInstitution) {
@@ -86,9 +132,9 @@ async function searchForProfessional(
     }
     
     // Build complete search query including institution
-    let completeTargetGroup = targetGroup;
-    if (requiredInstitution && targetGroup && !targetGroup.toLowerCase().includes(requiredInstitution.toLowerCase())) {
-      completeTargetGroup = `${targetGroup} at ${requiredInstitution}`;
+    let completeTargetGroup = normalizedTargetGroup;
+    if (requiredInstitution && normalizedTargetGroup && !normalizedTargetGroup.toLowerCase().includes(requiredInstitution.toLowerCase())) {
+      completeTargetGroup = `${normalizedTargetGroup} at ${requiredInstitution}`;
       console.log("[analyze-resume] Enhanced target group:", completeTargetGroup);
     }
     
@@ -118,19 +164,19 @@ async function searchForProfessional(
           });
           searchResults.push(...supplemental);
         }
-      } else {
+    } else {
         // Use Google Custom Search API
         searchResults = await searchProfessionalWithGoogle({
-          targetGroup: completeTargetGroup,
-          researchInterests: researchInterests
-        });
+        targetGroup: completeTargetGroup,
+        researchInterests: researchInterests
+      });
       }
       console.log("[analyze-resume] Google Custom Search found", searchResults.length, "results");
     } catch (error) {
       console.error("[analyze-resume] Google Custom Search failed:", error);
       throw error;
     }
-
+    
     if (searchResults.length === 0) {
       throw new Error(specificPerson
         ? `No search results found for ${specificPerson.name}. Double-check their spelling or company.`
@@ -270,20 +316,27 @@ ${searchResultsText}`;
 async function searchForProfessionalEmail(
   name: string,
   title: string,
-  url: string,
+  url: string | undefined,
   anthropic: Anthropic
 ): Promise<string | undefined> {
   try {
     // Extract organization from title
-    const orgMatch = title.match(/,\s*(.+?)(?:,|$)/);
-    const organization = orgMatch ? orgMatch[1].trim() : "";
-    const isUniversity = organization.includes('University') || organization.includes('College') || organization.includes('Institute');
+    const safeTitle = normalizeText(title);
+    const orgMatch = safeTitle.match(/,\s*(.+?)(?:,|$)/);
+    const organizationRaw = orgMatch ? orgMatch[1].trim() : "";
+    const organizationNormalized = normalizeInstitutionName(organizationRaw) || organizationRaw || "";
+    const organizationLower = organizationNormalized.toLowerCase();
+    const isUniversity =
+      organizationLower.includes('university') ||
+      organizationLower.includes('college') ||
+      organizationLower.includes('institute');
+    const profileDomain = extractHostname(url);
     
-    console.log("[analyze-resume] DEEP email search for:", name, "at", organization);
+    console.log("[analyze-resume] DEEP email search for:", name, "at", organizationNormalized);
     
     // STRATEGY 1: Try to fetch their faculty/profile page directly
     let directPageContent = '';
-    if (url && !url.includes('linkedin.com')) {
+    if (url && typeof url === "string" && !url.includes('linkedin.com')) {
       try {
         console.log("[analyze-resume] Strategy 1: Fetching profile page directly:", url);
         const response = await fetch(url, {
@@ -303,7 +356,8 @@ async function searchForProfessionalEmail(
                 console.log("[analyze-resume] ✅ Found .edu email on profile page:", email);
                 return email;
               }
-              if (email.toLowerCase().includes(organization.toLowerCase().split(' ')[0].toLowerCase())) {
+              const firstOrgWord = organizationLower.split(' ')[0];
+              if (firstOrgWord && email.toLowerCase().includes(firstOrgWord)) {
                 console.log("[analyze-resume] ✅ Found matching email on profile page:", email);
                 return email;
               }
@@ -323,19 +377,22 @@ async function searchForProfessionalEmail(
     const lastName = nameParts[nameParts.length - 1];
     
     const searchQueries = [
-      `"${name}" "${organization}" email`,
-      `"${name}" "${organization}" contact`,
-      `${firstName} ${lastName} ${organization} @`,
-      `"${name}" ${organization} faculty page`,
-      `"${name}" ${organization} staff directory`,
-      `site:${organization.toLowerCase().replace(/\s+/g, '')}.edu "${name}"`,
+      `"${name}" "${organizationNormalized}" email`,
+      `"${name}" "${organizationNormalized}" contact`,
+      `${firstName} ${lastName} ${organizationNormalized} @`,
+      `"${name}" ${organizationNormalized} faculty page`,
+      `"${name}" ${organizationNormalized} staff directory`,
     ];
+    
+    if (organizationLower) {
+      searchQueries.push(`site:${organizationLower.replace(/\s+/g, '')}.edu "${name}"`);
+    }
     
     if (isUniversity) {
       searchQueries.push(
-        `"${name}" ${organization} @edu`,
-        `"${lastName}@" ${organization}`,
-        `"${firstName}.${lastName}@" ${organization}`,
+        `"${name}" ${organizationNormalized} @edu`,
+        `"${lastName}@" ${organizationNormalized}`,
+        `"${firstName}.${lastName}@" ${organizationNormalized}`,
       );
     }
     
@@ -346,9 +403,10 @@ async function searchForProfessionalEmail(
         if (i > 0) await new Promise(resolve => setTimeout(resolve, 300));
         
         const results = await searchForEmailWithGoogle({
-          name: name,
-          company: !isUniversity ? organization : undefined,
-          university: isUniversity ? organization : undefined,
+          name,
+          company: !isUniversity ? organizationNormalized : undefined,
+          university: isUniversity ? organizationNormalized : undefined,
+          domain: profileDomain ?? undefined,
         });
         allEmailResults.push(...results);
         
@@ -363,7 +421,7 @@ async function searchForProfessionalEmail(
     // STRATEGY 3: Try common email patterns for universities
     if (isUniversity && allEmailResults.length === 0) {
       console.log("[analyze-resume] Strategy 3: Testing common university email patterns");
-      const domain = organization.toLowerCase().replace(/\s+/g, '').replace(/university|college|institute/gi, '') + '.edu';
+      const domain = organizationLower.replace(/\s+/g, '').replace(/university|college|institute/gi, '') + '.edu';
       const patterns = [
         `${firstName.toLowerCase()}.${lastName.toLowerCase()}@${domain}`,
         `${firstName.toLowerCase()}${lastName.toLowerCase()}@${domain}`,
@@ -384,8 +442,8 @@ Title: ${item.title}
 Link: ${item.link}
 Snippet: ${item.snippet}
 `).join("\n");
-      
-      const emailPrompt = `Extract the email address for ${name} at ${organization} from these sources.
+    
+      const emailPrompt = `Extract the email address for ${name} at ${organizationNormalized} from these sources.
 
 ${directPageContent ? `\nPROFILE PAGE CONTENT:\n${directPageContent}\n` : ''}
 
@@ -401,24 +459,24 @@ INSTRUCTIONS:
 
 Email address:`;
 
-      const emailCompletion = await anthropic.messages.create({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 200,
-        temperature: 0,
-        messages: [{ role: "user", content: emailPrompt }]
-      });
+    const emailCompletion = await anthropic.messages.create({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 200,
+      temperature: 0,
+      messages: [{ role: "user", content: emailPrompt }]
+    });
 
-      const emailText = emailCompletion.content?.find((block) => block.type === "text");
-      const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
-      
+    const emailText = emailCompletion.content?.find((block) => block.type === "text");
+    const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
+    
       console.log("[analyze-resume] Claude extraction result:", emailContent);
-      
-      if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
-        const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
-        if (emailMatch) {
-          const email = emailMatch[1];
+    
+    if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
+      const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
+      if (emailMatch) {
+        const email = emailMatch[1];
           console.log("[analyze-resume] ✅ Found email from Claude:", email);
-          return email;
+        return email;
         }
       }
     }
@@ -457,12 +515,17 @@ function buildTargetVariants(
   researchInterests?: string
 ): string[] {
   const variants: string[] = [];
-  const cleanedOriginal = originalTarget?.trim();
+  const targetText = normalizeText(originalTarget);
+  const purposeText = normalizeText(emailPurpose);
+  const interestsText = normalizeText(researchInterests);
+  const cleanedOriginal = targetText.trim();
   if (cleanedOriginal) {
     variants.push(cleanedOriginal);
   }
 
-  const institution = normalizeInstitutionName(extractInstitution(originalTarget || "") || extractInstitution(emailPurpose || ""));
+  const institution = normalizeInstitutionName(
+    extractInstitution(targetText) || extractInstitution(purposeText)
+  );
 
   const baseAudience = cleanedOriginal
     ?.replace(/\bprofessors?\b/gi, "")
@@ -472,10 +535,10 @@ function buildTargetVariants(
     .trim();
 
   const descriptors: string[] = [];
-  if (cleanedOriginal?.toLowerCase().includes("business") || emailPurpose?.toLowerCase().includes("business")) {
+  if (cleanedOriginal.toLowerCase().includes("business") || purposeText.toLowerCase().includes("business")) {
     descriptors.push("business", "finance", "management", "entrepreneurship");
   }
-  if (cleanedOriginal?.toLowerCase().includes("engineering") || researchInterests?.toLowerCase().includes("engineer")) {
+  if (cleanedOriginal.toLowerCase().includes("engineering") || interestsText.toLowerCase().includes("engineer")) {
     descriptors.push("engineering", "technology", "innovation");
   }
 
@@ -521,9 +584,9 @@ function buildTargetVariants(
     variants.push(`${institutionLabel} faculty`.trim());
   }
 
-  if (researchInterests) {
+  if (interestsText) {
     descriptors.slice(0, 2).forEach((descriptor) => {
-      variants.push(`${descriptor} experts in ${researchInterests}`.trim());
+      variants.push(`${descriptor} experts in ${interestsText}`.trim());
     });
   }
 
@@ -775,6 +838,9 @@ export async function POST(request: Request) {
     }
 
     const anthropic = new Anthropic({ apiKey });
+
+    const targetGroupText = normalizeText(body.targetGroup).trim();
+    const emailPurposeText = normalizeText(body.emailPurpose).trim();
     
     console.log("[analyze-resume] Step 1: Extracting user info and research interests");
 
@@ -832,7 +898,15 @@ ${body.resumeText}`;
       throw new Error("Failed to extract user info");
     }
     
-    const userInfo = JSON.parse(extractJson) as { name: string; email: string; researchInterests: string };
+    const rawUserInfo = JSON.parse(extractJson) as Record<string, unknown>;
+    const userInfo = {
+      name: pickFirstString(rawUserInfo, ["name", "fullName", "full_name", "full-name"]),
+      email: pickFirstString(rawUserInfo, ["email", "emailAddress", "email_address", "contactEmail"]),
+      researchInterests: pickFirstString(
+        rawUserInfo,
+        ["researchInterests", "careerInterests", "interests", "focusAreas", "skills"]
+      )
+    };
     console.log("[analyze-resume] User info:", userInfo);
 
     // Step 2: Search for professionals using SerpAPI and keep trying until we find one with a verified email
@@ -845,12 +919,12 @@ ${body.resumeText}`;
       }, { status: 400 });
     }
     
-    const specificPerson = detectSpecificPersonTarget(body.targetGroup);
+    const specificPerson = detectSpecificPersonTarget(targetGroupText);
     if (specificPerson) {
       console.log("[analyze-resume] Specific person mode enabled for:", specificPerson.name, specificPerson.company ? `(${specificPerson.company})` : "");
     }
 
-    const targetVariants = buildTargetVariants(body.targetGroup, body.emailPurpose, userInfo.researchInterests);
+    const targetVariants = buildTargetVariants(targetGroupText, emailPurposeText, userInfo.researchInterests);
     if (targetVariants.length) {
       console.log("[analyze-resume] Target group variants:", targetVariants);
     }
@@ -873,19 +947,19 @@ ${body.resumeText}`;
       
       const currentTargetGroup =
         specificPerson
-          ? body.targetGroup
-          : targetVariants[Math.min(attemptCount - 1, targetVariants.length - 1)] || body.targetGroup;
-      if (currentTargetGroup && currentTargetGroup !== body.targetGroup) {
+          ? targetGroupText
+          : targetVariants[Math.min(attemptCount - 1, targetVariants.length - 1)] || targetGroupText;
+      if (currentTargetGroup && currentTargetGroup !== targetGroupText) {
         console.log(`[analyze-resume] Using broadened target group: ${currentTargetGroup}`);
       }
-
+      
       try {
         professionalInfo = await searchForProfessional(
           userInfo.researchInterests,
           body.userId,
           anthropic,
           currentTargetGroup,
-          body.emailPurpose,
+          emailPurposeText,
           specificPerson
         );
       } catch (error) {
@@ -905,8 +979,8 @@ ${body.resumeText}`;
           
           if (recoverableErrors.some(msg => errorMsg.includes(msg))) {
             console.log(`[analyze-resume] Recoverable error: ${errorMsg}, trying next professional...`);
-            continue;
-          }
+          continue;
+        }
           
           // Specific person not found - stop searching
           if (specificPerson && (errorMsg.includes('Could not confirm') || errorMsg.includes('No search results'))) {
@@ -936,7 +1010,7 @@ ${body.resumeText}`;
       console.log(`[analyze-resume] Found: ${professionalInfo.name} (${professionalInfo.title})`);
 
       if (!professionalInfo.research) {
-        professionalInfo.research = professionalInfo.title || body.targetGroup || userInfo.researchInterests || "";
+        professionalInfo.research = professionalInfo.title || targetGroupText || userInfo.researchInterests || "";
       }
       
       // Try to find and verify email for this professional
@@ -1035,19 +1109,19 @@ ${body.resumeText}`;
       
       // No verified email for this professional, mark them as contacted to avoid in next attempt
       console.log(`[analyze-resume] ❌ No verified email for ${professionalInfo.name}, trying next professional...`);
-
+      
       if (!specificPerson) {
-        // Add to contacted list to avoid duplicates
-        const { adminDb } = await import("@/lib/firebase-admin");
-        await adminDb
-          .collection("users")
-          .doc(body.userId)
-          .collection("runs")
-          .add({
-            professorName: professionalInfo.name,
-            status: "skipped_no_email",
-            timestamp: new Date().toISOString()
-          });
+      // Add to contacted list to avoid duplicates
+      const { adminDb } = await import("@/lib/firebase-admin");
+      await adminDb
+        .collection("users")
+        .doc(body.userId)
+        .collection("runs")
+        .add({
+          professorName: professionalInfo.name,
+          status: "skipped_no_email",
+          timestamp: new Date().toISOString()
+        });
       } else {
         console.log("[analyze-resume] Specific person requested; will not mark as skipped to allow future retries.");
       }
@@ -1059,7 +1133,7 @@ ${body.resumeText}`;
         `[analyze-resume] ⚠️ Using fallback email (${fallbackProfessional.reason}). Score ${fallbackProfessional.score}.`
       );
     }
-
+    
     // Step 2.7: Check if we found a professional with verified email
     if (!professionalInfo || !professionalInfo.email) {
       console.log(`[analyze-resume] ❌ No verified email found after ${attemptCount} attempts`);
@@ -1080,34 +1154,36 @@ ${body.resumeText}`;
     
     const recipientType = detectRecipientType({
       title: professionalInfo.title,
-      research: `${professionalInfo.research || ''} ${body.targetGroup || ''}`.trim(),
+      research: `${professionalInfo.research || ''} ${targetGroupText || ''}`.trim(),
       name: professionalInfo.name,
       url: professionalInfo.url
     });
     
     // Check if recipient is academic (professor, researcher, scientist)
+    const safeTitle = professionalInfo.title || '';
+    const safeTitleLower = safeTitle.toLowerCase();
     const isAcademic = recipientType === 'academic_outreach' || 
-                      professionalInfo.title.toLowerCase().includes('professor') ||
-                      professionalInfo.title.toLowerCase().includes('researcher') ||
-                      professionalInfo.title.toLowerCase().includes('scientist') ||
-                      professionalInfo.title.toLowerCase().includes('phd') ||
-                      professionalInfo.title.toLowerCase().includes('dr.');
+                      safeTitleLower.includes('professor') ||
+                      safeTitleLower.includes('researcher') ||
+                      safeTitleLower.includes('scientist') ||
+                      safeTitleLower.includes('phd') ||
+                      safeTitleLower.includes('dr.');
     
     // Run multiple enrichment tasks in parallel for speed
     const [scholarInfo, profileContext] = await Promise.all([
       // 1. Fetch Google Scholar data if academic
       (async () => {
-        if (isAcademic) {
+    if (isAcademic) {
           console.log("[analyze-resume] Fetching Google Scholar profile...");
-          const affiliationMatch = professionalInfo.title.match(/(?:at|,)\s+([A-Z][a-zA-Z\s&]+(?:University|Institute|College|Lab))/);
-          const affiliation = affiliationMatch ? affiliationMatch[1].trim() : undefined;
-          
-          const scholarProfile = await searchGoogleScholar({
-            name: professionalInfo.name,
-            affiliation: affiliation
-          });
-          
-          if (scholarProfile && scholarProfile.recentPublications.length > 0) {
+          const affiliationMatch = safeTitle.match(/(?:at|,)\s+([A-Z][a-zA-Z\s&]+(?:University|Institute|College|Lab))/);
+      const affiliation = affiliationMatch ? affiliationMatch[1].trim() : undefined;
+      
+      const scholarProfile = await searchGoogleScholar({
+        name: professionalInfo.name,
+        affiliation: affiliation
+      });
+      
+      if (scholarProfile && scholarProfile.recentPublications.length > 0) {
             console.log(`[analyze-resume] ✅ Found ${scholarProfile.recentPublications.length} publications`);
             return formatScholarInfoForEmail(scholarProfile);
           }
@@ -1135,26 +1211,26 @@ ${body.resumeText}`;
     const templateGuidance = generateTemplateGuidance(recipientType);
     
     console.log("[analyze-resume] Detected recipient type:", recipientType);
-    console.log("[analyze-resume] Target group:", body.targetGroup || "Not specified");
-    console.log("[analyze-resume] Email purpose:", body.emailPurpose || "Not specified");
+    console.log("[analyze-resume] Target group:", targetGroupText || "Not specified");
+    console.log("[analyze-resume] Email purpose:", emailPurposeText || "Not specified");
     
     // Build the email generation prompt with user input priority
-    const hasUserInput = body.targetGroup || body.emailPurpose;
+    const hasUserInput = targetGroupText || emailPurposeText;
     
-    const recipientDescriptor = professionalInfo.research || professionalInfo.title || (body.targetGroup ?? "their recent work");
-    const targetGroupSection = body.targetGroup ? `
+    const recipientDescriptor = professionalInfo.research || professionalInfo.title || (targetGroupText || "their recent work");
+    const targetGroupSection = targetGroupText ? `
 **USER'S TARGET AUDIENCE (highest priority):**
-${body.targetGroup}
+${targetGroupText}
 ` : '';
-    const emailPurposeSection = body.emailPurpose ? `
+    const emailPurposeSection = emailPurposeText ? `
 **USER'S EMAIL PURPOSE:**
-${body.emailPurpose}
+${emailPurposeText}
 ` : '';
     const userGuidanceSection = hasUserInput ? `
 ${targetGroupSection}${emailPurposeSection}
 IMPORTANT: Follow the user's requested audience and purpose before relying on the template guidance.
 ` : '';
-
+    
     const emailPrompt = `You are writing a professional outreach email.
 
 RECIPIENT: ${professionalInfo.name} (${professionalInfo.title})
@@ -1182,14 +1258,14 @@ Based on this resume, create a HIGHLY PERSONALIZED email that:
 3. **Structure:**
    - Paragraph 1: Introduce yourself + cite a concrete detail about their work (from search results)
      * Show genuine understanding of what they do day-to-day
-   ${body.emailPurpose ? `- Paragraph 2: Tie the ask to ${body.emailPurpose} while aligning your experience` : '- Paragraph 2: Connect your relevant experience + make a clear, low-pressure ask'}
+   ${emailPurposeText ? `- Paragraph 2: Tie the ask to ${emailPurposeText} while aligning your experience` : '- Paragraph 2: Connect your relevant experience + make a clear, low-pressure ask'}
 4. **Tone:** Warm, professional, human — NOT corporate, NOT robotic
 5. **Specificity:** Reference tangible aspects of their work (projects, sectors, impact) — no generic compliments
-6. **Audience Fit:** ${body.targetGroup ? `Tailor the voice/content to resonate with ${body.targetGroup}. Reinforce why you fit their world.` : 'Frame the message around what matters to their role and organization.'}
+6. **Audience Fit:** ${targetGroupText ? `Tailor the voice/content to resonate with ${targetGroupText}. Reinforce why you fit their world.` : 'Frame the message around what matters to their role and organization.'}
 7. **Call-to-action:** Suggest a brief conversation or quick chat (low pressure)
 
 The email MUST:
-- ${body.emailPurpose ? `Achieve this goal: ${body.emailPurpose}` : 'Show genuine interest with specific connections'}
+- ${emailPurposeText ? `Achieve this goal: ${emailPurposeText}` : 'Show genuine interest with specific connections'}
 - Be concise (professionals need to actually READ it)
 - Make authentic connections between their SPECIFIC work and your background
 - Be written in first person with natural, confident language

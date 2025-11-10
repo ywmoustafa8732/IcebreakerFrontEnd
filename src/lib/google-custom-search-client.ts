@@ -197,10 +197,16 @@ export async function searchForEmailWithGoogle(params: {
   company?: string;
   university?: string;
   title?: string;
+  domain?: string;
 }): Promise<GoogleSearchResult[]> {
-  const { name, company, university, title } = params;
+  const { name, company, university, domain } = params;
   
-  const organization = company || university || "";
+  const organization =
+    (typeof company === "string" && company.trim()) ||
+    (typeof university === "string" && university.trim()) ||
+    "";
+  const organizationLower = organization.toLowerCase();
+  const domainQuery = typeof domain === "string" ? domain.trim() : "";
   
   const emailQueries = [
     `"${name}" ${organization} email address`,
@@ -212,9 +218,18 @@ export async function searchForEmailWithGoogle(params: {
 
   if (university) {
     emailQueries.push(
-      `site:${university.toLowerCase().replace(/\s+/g, '')}.edu "${name}" email`,
+      `site:${organizationLower.replace(/\s+/g, '')}.edu "${name}" email`,
       `"${name}" ${university} faculty directory`,
       `"${name}" ${university} research group contact`
+    );
+  }
+
+  if (domainQuery) {
+    const sanitizedDomain = domainQuery.replace(/^https?:\/\//, "");
+    emailQueries.push(
+      `"${name}" "${sanitizedDomain}" email`,
+      `site:${sanitizedDomain} "${name}" contact`,
+      `"${name}" "${sanitizedDomain}" "${organization}" email`
     );
   }
 
