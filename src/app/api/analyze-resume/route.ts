@@ -439,6 +439,101 @@ function extractCompanyName(targetGroup: string): string {
   return match ? match[1].trim() : '';
 }
 
+function normalizeInstitutionName(name?: string | null): string | null {
+  if (!name) return null;
+  return name
+    .replace(/\bUMD\b/gi, "University of Maryland")
+    .replace(/\bMIT\b/gi, "Massachusetts Institute of Technology")
+    .replace(/\bCMU\b/gi, "Carnegie Mellon University")
+    .replace(/\bUCLA\b/gi, "University of California Los Angeles")
+    .replace(/\bUCSD\b/gi, "University of California San Diego")
+    .replace(/\bUT Austin\b/gi, "University of Texas at Austin")
+    .trim();
+}
+
+function buildTargetVariants(
+  originalTarget?: string,
+  emailPurpose?: string,
+  researchInterests?: string
+): string[] {
+  const variants: string[] = [];
+  const cleanedOriginal = originalTarget?.trim();
+  if (cleanedOriginal) {
+    variants.push(cleanedOriginal);
+  }
+
+  const institution = normalizeInstitutionName(extractInstitution(originalTarget || "") || extractInstitution(emailPurpose || ""));
+
+  const baseAudience = cleanedOriginal
+    ?.replace(/\bprofessors?\b/gi, "")
+    .replace(/\bfaculty\b/gi, "")
+    .replace(/\binstructors?\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const descriptors: string[] = [];
+  if (cleanedOriginal?.toLowerCase().includes("business") || emailPurpose?.toLowerCase().includes("business")) {
+    descriptors.push("business", "finance", "management", "entrepreneurship");
+  }
+  if (cleanedOriginal?.toLowerCase().includes("engineering") || researchInterests?.toLowerCase().includes("engineer")) {
+    descriptors.push("engineering", "technology", "innovation");
+  }
+
+  const normalizedInstitution = institution ?? (baseAudience ? extractCompanyName(baseAudience) : null);
+  const institutionLabel = normalizedInstitution || "";
+  const schoolVariants: string[] = [];
+
+  if (normalizedInstitution) {
+    const lower = normalizedInstitution.toLowerCase();
+    if (lower.includes("university of maryland")) {
+      schoolVariants.push("Robert H. Smith School of Business", "Smith School of Business");
+    }
+    if (lower.includes("harvard")) {
+      schoolVariants.push("Harvard Business School");
+    }
+    if (lower.includes("stanford")) {
+      schoolVariants.push("Stanford Graduate School of Business");
+    }
+  }
+
+  const baseLabels = [
+    "professors",
+    "faculty",
+    "adjunct faculty",
+    "department leadership",
+    "program directors"
+  ];
+
+  const combinedDescriptors = descriptors.length ? descriptors : [baseAudience || "business"];
+
+  combinedDescriptors.forEach((descriptor) => {
+    baseLabels.forEach((role) => {
+      if (institutionLabel) {
+        variants.push(`${descriptor} ${role} at ${institutionLabel}`.trim());
+      }
+      schoolVariants.forEach((school) => {
+        variants.push(`${descriptor} ${role} at ${school}`.trim());
+      });
+    });
+  });
+
+  if (institutionLabel && !variants.some((v) => v.toLowerCase().includes(institutionLabel.toLowerCase()))) {
+    variants.push(`${institutionLabel} faculty`.trim());
+  }
+
+  if (researchInterests) {
+    descriptors.slice(0, 2).forEach((descriptor) => {
+      variants.push(`${descriptor} experts in ${researchInterests}`.trim());
+    });
+  }
+
+  const uniqueVariants = Array.from(
+    new Set(variants.filter((value) => typeof value === "string" && value.trim().length > 0))
+  );
+
+  return uniqueVariants.length ? uniqueVariants : cleanedOriginal ? [cleanedOriginal] : [];
+}
+
 /**
  * Fetch and extract relevant content from a web page for richer context
  * Returns summary of what the person does based on their profile page
@@ -755,6 +850,11 @@ ${body.resumeText}`;
       console.log("[analyze-resume] Specific person mode enabled for:", specificPerson.name, specificPerson.company ? `(${specificPerson.company})` : "");
     }
 
+    const targetVariants = buildTargetVariants(body.targetGroup, body.emailPurpose, userInfo.researchInterests);
+    if (targetVariants.length) {
+      console.log("[analyze-resume] Target group variants:", targetVariants);
+    }
+
     // Try up to 10 different professionals until we find one with a verified email
     // Increased from 5 to work harder at finding emails
     let professionalInfo: { name: string; title: string; research: string; url: string; email?: string } | null = null;
@@ -765,12 +865,20 @@ ${body.resumeText}`;
       attemptCount++;
       console.log(`[analyze-resume] Attempt ${attemptCount}/${maxAttempts}: Finding professional...`);
       
+      const currentTargetGroup =
+        specificPerson
+          ? body.targetGroup
+          : targetVariants[Math.min(attemptCount - 1, targetVariants.length - 1)] || body.targetGroup;
+      if (currentTargetGroup && currentTargetGroup !== body.targetGroup) {
+        console.log(`[analyze-resume] Using broadened target group: ${currentTargetGroup}`);
+      }
+
       try {
         professionalInfo = await searchForProfessional(
           userInfo.researchInterests,
           body.userId,
           anthropic,
-          body.targetGroup,
+          currentTargetGroup,
           body.emailPurpose,
           specificPerson
         );
@@ -840,12 +948,21 @@ ${body.resumeText}`;
         if (hunterEmail) {
           // Verify the email found by Hunter.io
           const verification = await verifyEmailWithHunter(hunterEmail);
-          if (verification.isValid) {
+          const confidence = verification.score ?? 0;
+          const isAcceptable =
+            verification.isValid ||
+            (verification.status === "accept_all" && confidence >= 90);
+
+          if (isAcceptable) {
             verifiedEmail = hunterEmail;
             professionalInfo.email = hunterEmail;
-            console.log(`[analyze-resume] ✅ Hunter.io found and verified email: ${hunterEmail}`);
+            console.log(
+              `[analyze-resume] ✅ Hunter.io accepted email (${verification.status}, confidence ${confidence}): ${hunterEmail}`
+            );
           } else {
-            console.log(`[analyze-resume] ⚠️ Hunter.io found email but verification failed: ${verification.status}`);
+            console.log(
+              `[analyze-resume] ⚠️ Hunter.io found email but verification failed (${verification.status}, confidence ${confidence})`
+            );
           }
         }
       }
@@ -863,12 +980,21 @@ ${body.resumeText}`;
           // Verify email found by SerpAPI
           console.log(`[analyze-resume] SerpAPI found potential email, verifying with Hunter.io...`);
           const verification = await verifyEmailWithHunter(foundEmail);
-          if (verification.isValid) {
+          const confidence = verification.score ?? 0;
+          const isAcceptable =
+            verification.isValid ||
+            (verification.status === "accept_all" && confidence >= 90);
+
+          if (isAcceptable) {
             verifiedEmail = foundEmail;
             professionalInfo.email = foundEmail;
-            console.log(`[analyze-resume] ✅ SerpAPI email verified: ${foundEmail}`);
+            console.log(
+              `[analyze-resume] ✅ SerpAPI email accepted (${verification.status}, confidence ${confidence}): ${foundEmail}`
+            );
           } else {
-            console.log(`[analyze-resume] ⚠️ SerpAPI email verification failed: ${verification.status}`);
+            console.log(
+              `[analyze-resume] ⚠️ SerpAPI email verification failed (${verification.status}, confidence ${confidence})`
+            );
           }
         }
       }
