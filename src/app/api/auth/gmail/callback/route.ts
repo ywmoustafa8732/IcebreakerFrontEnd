@@ -65,12 +65,12 @@ export async function GET(request: Request) {
 
     // Redirect back to drafts page with success message
     return NextResponse.redirect(
-      new URL("/drafts?success=Gmail connected successfully", request.url)
+      new URL("/?gmailSuccess=1", request.url)
     );
   } catch (error) {
     console.error("[gmail-callback] Error:", error);
     return NextResponse.redirect(
-      new URL("/drafts?error=Failed to connect Gmail", request.url)
+      new URL("/?gmailError=1", request.url)
     );
   }
 }

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
 
 import { AppShell } from "@/components/core/app-shell";
-import { OnboardingWalkthrough } from "@/components/onboarding/onboarding-walkthrough";
 import { PageHeader } from "@/components/core/page-header";
 // DraftCard import removed - using Card component directly instead
 import { Button } from "@/components/ui/button";
@@ -288,7 +287,6 @@ export default function DraftsPage() {
   if (loading) {
     return (
       <AppShell>
-        <OnboardingWalkthrough />
         <div className="flex items-center justify-center min-h-screen">
           <p className="text-muted-foreground">Loading drafts...</p>
         </div>
@@ -298,7 +296,6 @@ export default function DraftsPage() {
 
   return (
     <AppShell>
-      <OnboardingWalkthrough />
       <div className="space-y-6">
         <PageHeader
           title="Drafts"
