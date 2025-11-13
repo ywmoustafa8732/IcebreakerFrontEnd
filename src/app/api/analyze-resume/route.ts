@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { detectRecipientType, generateTemplateGuidance } from "@/lib/email-templates";
 import { searchProfessional, searchForEmail, searchBankingProfessionals } from "@/lib/serpapi-client";
 import { searchProfessionalWithGoogle, searchForEmailWithGoogle } from "@/lib/google-custom-search-client";
 import { findEmailWithHunter, verifyEmailWithHunter } from "@/lib/hunter-client";
 import { searchGoogleScholar, formatScholarInfoForEmail } from "@/lib/google-scholar-client";
+import { openai } from "@/lib/openai-client";
 
 type AnalyzeResumeBody = {
   resumeText: string;
@@ -34,6 +34,49 @@ type SpecificPersonTarget = {
   company?: string;
   rawInput?: string;
 };
+
+type ChatMessage = {
+  role: "user" | "assistant" | "system";
+  content: string;
+};
+
+type ChatClient = {
+  messages: {
+    create: (params: {
+      model?: string;
+      max_tokens?: number;
+      temperature?: number;
+      messages: ChatMessage[];
+    }) => Promise<{ content?: Array<{ type: "text"; text: string }> }>;
+  };
+};
+
+function createChatClient(): ChatClient {
+  const client = openai;
+  if (!client) {
+    throw new Error("OpenAI client not configured");
+  }
+
+  const defaultModel = process.env.OPENAI_MODEL ?? "gpt-4o-mini";
+
+  return {
+    messages: {
+      async create({ messages, max_tokens, temperature }) {
+        const completion = await client.chat.completions.create({
+          model: defaultModel,
+          messages: messages as any,
+          max_tokens,
+          temperature
+        });
+
+        const text = completion.choices[0]?.message?.content ?? "";
+        return {
+          content: [{ type: "text", text }]
+        };
+      }
+    }
+  };
+}
 
 function normalizeText(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -81,7 +124,7 @@ function extractHostname(url?: string | null): string | null {
 async function searchForProfessional(
   researchInterests: string,
   userId: string,
-  anthropic: Anthropic,
+  chatClient: ChatClient,
   targetGroup?: string,
   emailPurpose?: string,
   specificPerson?: SpecificPersonTarget | null
@@ -183,7 +226,7 @@ async function searchForProfessional(
         : "No search results found. Try being more specific with your target group.");
     }
     
-    // Format results for Claude (handle both SerpAPI and Google Custom Search formats)
+    // Format results for the language model (handle both SerpAPI and Google Custom Search formats)
     const searchResultsText = searchResults.slice(0, 15).map((item, idx) => `
 Result ${idx + 1}:
 Title: ${item.title}
@@ -192,7 +235,7 @@ Snippet: ${item.snippet}
 Display Link: ${item.displayed_link || ''}
 `).join("\n");
     
-    console.log("[analyze-resume] Using Claude to extract professional info from Google Custom Search results");
+    console.log("[analyze-resume] Using LLM to extract professional info from Google Custom Search results");
 
     const targetDescription = specificPerson
       ? `${specificPerson.name}${specificPerson.company ? ` at ${specificPerson.company}` : ''}`
@@ -241,8 +284,7 @@ ${specificPerson ? 'If you cannot confidently identify the requested person, ret
 SEARCH RESULTS TO ANALYZE:
 ${searchResultsText}`;
 
-    const parseCompletion = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
+    const parseCompletion = await chatClient.messages.create({
       max_tokens: 600,
       temperature: 0.5,
       messages: [{ role: "user", content: parsePrompt }]
@@ -251,11 +293,11 @@ ${searchResultsText}`;
     const parseText = parseCompletion.content?.find((block) => block.type === "text");
     const parseTextContent = parseText && parseText.type === "text" ? parseText.text : "";
     
-    console.log("[analyze-resume] Claude parse response:", parseTextContent);
+    console.log("[analyze-resume] LLM parse response:", parseTextContent);
     
     const parseJson = parseTextContent.match(/\{[\s\S]*\}/)?.[0];
     if (!parseJson) {
-      throw new Error("Could not extract JSON from Claude response");
+      throw new Error("Could not extract JSON from language model response");
     }
     
     const professionalData = JSON.parse(parseJson) as { 
@@ -317,7 +359,7 @@ async function searchForProfessionalEmail(
   name: string,
   title: string,
   url: string | undefined,
-  anthropic: Anthropic
+  chatClient: ChatClient
 ): Promise<string | undefined> {
   try {
     // Extract organization from title
@@ -363,7 +405,7 @@ async function searchForProfessionalEmail(
               }
             }
           }
-          directPageContent = html.substring(0, 2000); // Keep first 2000 chars for Claude
+          directPageContent = html.substring(0, 2000); // Keep first 2000 chars for LLM parsing
         }
       } catch (error) {
         console.log("[analyze-resume] Strategy 1 failed:", error instanceof Error ? error.message : 'Unknown');
@@ -434,7 +476,7 @@ async function searchForProfessionalEmail(
       return patterns[0];
     }
     
-    // Use Claude to extract email from all collected data
+    // Use LLM to extract email from all collected data
     if (allEmailResults.length > 0 || directPageContent) {
       const emailResultsText = allEmailResults.slice(0, 15).map((item, idx) => `
 Result ${idx + 1}:
@@ -459,8 +501,7 @@ INSTRUCTIONS:
 
 Email address:`;
 
-    const emailCompletion = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
+    const emailCompletion = await chatClient.messages.create({
       max_tokens: 200,
       temperature: 0,
       messages: [{ role: "user", content: emailPrompt }]
@@ -469,13 +510,13 @@ Email address:`;
     const emailText = emailCompletion.content?.find((block) => block.type === "text");
     const emailContent = emailText && emailText.type === "text" ? emailText.text.trim() : "";
     
-      console.log("[analyze-resume] Claude extraction result:", emailContent);
+      console.log("[analyze-resume] LLM extraction result:", emailContent);
     
     if (emailContent && emailContent !== "NOT_FOUND" && emailContent.includes("@")) {
       const emailMatch = emailContent.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/);
       if (emailMatch) {
         const email = emailMatch[1];
-          console.log("[analyze-resume] ✅ Found email from Claude:", email);
+          console.log("[analyze-resume] ✅ Found email from LLM:", email);
         return email;
         }
       }
@@ -829,15 +870,14 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    const apiKey = process.env.CLAUDE_API_KEY;
-    if (!apiKey) {
+    if (!openai) {
       return NextResponse.json({ 
         error: "API configuration error", 
-        details: "Claude API key is not configured" 
+        details: "OpenAI API key is not configured" 
       }, { status: 500 });
     }
 
-    const anthropic = new Anthropic({ apiKey });
+    const chatClient = createChatClient();
 
     const targetGroupText = normalizeText(body.targetGroup).trim();
     const emailPurposeText = normalizeText(body.emailPurpose).trim();
@@ -858,34 +898,11 @@ Return ONLY valid JSON with these fields:
 Resume text:
 ${body.resumeText}`;
 
-    // Retry logic for Claude API overload
-    let extractCompletion: Awaited<ReturnType<typeof anthropic.messages.create>> | undefined;
-    let retries = 0;
-    const maxRetries = 3;
-    
-    while (retries < maxRetries) {
-      try {
-        extractCompletion = await anthropic.messages.create({
-          model: "claude-sonnet-4-20250514",
+    const extractCompletion = await chatClient.messages.create({
           max_tokens: 500,
           temperature: 0.3,
           messages: [{ role: "user", content: extractPrompt }]
         });
-        break; // Success, exit loop
-      } catch (error: any) {
-        if (error.status === 529 && retries < maxRetries - 1) {
-          retries++;
-          console.log(`[analyze-resume] Claude overloaded, retry ${retries}/${maxRetries} in 2s...`);
-          await new Promise(resolve => setTimeout(resolve, 2000));
-        } else {
-          throw error; // Give up or different error
-        }
-      }
-    }
-
-    if (!extractCompletion) {
-      throw new Error("Failed to extract user info after retries");
-    }
 
     // Handle both Message and Stream types
     const extractText = 'content' in extractCompletion 
@@ -957,7 +974,7 @@ ${body.resumeText}`;
         professionalInfo = await searchForProfessional(
           userInfo.researchInterests,
           body.userId,
-          anthropic,
+          chatClient,
           currentTargetGroup,
           emailPurposeText,
           specificPerson
@@ -1065,7 +1082,7 @@ ${body.resumeText}`;
           professionalInfo.name,
           professionalInfo.title,
           professionalInfo.url,
-          anthropic
+          chatClient
         );
         if (foundEmail) {
           // Verify email found by SerpAPI
@@ -1294,8 +1311,7 @@ Return ONLY valid JSON with these fields:
 Resume text:
 ${body.resumeText}`;
 
-    const emailCompletion = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
+    const emailCompletion = await chatClient.messages.create({
       max_tokens: 4000,
       temperature: 0.7,
       messages: [{ role: "user", content: emailPrompt }]
@@ -1305,13 +1321,13 @@ ${body.resumeText}`;
     const emailTextContent = emailText && emailText.type === "text" ? emailText.text : "";
 
     if (!emailTextContent) {
-      throw new Error("Claude response was empty");
+      throw new Error("Language model response was empty");
     }
 
     const jsonMatch = emailTextContent.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      console.error("Could not extract JSON from Claude response:", emailTextContent);
-      throw new Error("Failed to parse Claude response");
+      console.error("Could not extract JSON from language model response:", emailTextContent);
+      throw new Error("Failed to parse language model response");
     }
 
     const parsed = JSON.parse(jsonMatch[0]) as ResumeInfo;
@@ -1353,7 +1369,7 @@ ${body.resumeText}`;
       
       if (error.message.includes("API key")) {
         errorMessage = "API configuration error";
-        errorDetails = "The Claude API key is invalid or not properly configured.";
+        errorDetails = "The OpenAI API key is invalid or not properly configured.";
       } else if (error.message.includes("SerpAPI")) {
         errorMessage = "Search API error";
         errorDetails = error.message;

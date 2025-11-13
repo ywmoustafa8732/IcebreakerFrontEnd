@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { adminStorage } from "@/lib/firebase-admin";
+import { openai } from "@/lib/openai-client";
 
 type ExtractTextBody = {
   userId: string;
@@ -25,14 +25,11 @@ async function extractTextFromPdf(buffer: Buffer): Promise<string> {
 }
 
 async function extractResumeInfo(resumeText: string): Promise<ResumeInfo> {
-  const apiKey = process.env.CLAUDE_API_KEY;
-  if (!apiKey) {
-    throw new Error("CLAUDE_API_KEY not configured");
+  if (!openai) {
+    throw new Error("OPENAI_API_KEY not configured");
   }
 
-  const anthropic = new Anthropic({ apiKey });
-  
-  console.log("[extract] Extracting structured data with Claude");
+  console.log("[extract] Extracting structured data with OpenAI");
 
   const prompt = `Please analyze the following resume text and extract ONLY these specific fields in JSON format:
 - name (full name of the person)
@@ -45,35 +42,28 @@ Return ONLY valid JSON with these fields. If a field is not found, use null for 
 Resume text:
 ${resumeText}`;
 
-  const completion = await anthropic.messages.create({
-    model: "claude-3-sonnet-20240229",
+  const completion = await openai.chat.completions.create({
+    model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
     max_tokens: 500,
     temperature: 0.1,
     messages: [
       {
         role: "user",
-        content: [
-          {
-            type: "text",
-            text: prompt
-          }
-        ]
+        content: prompt
       }
     ]
   });
 
-  const textBlock = completion.content?.find((block) => block.type === "text");
-  const text = textBlock && textBlock.type === "text" ? textBlock.text : "";
+  const text = completion.choices[0]?.message?.content ?? "";
 
   if (!text) {
-    throw new Error("Claude response was empty");
+    throw new Error("OpenAI response was empty");
   }
 
-  // Extract JSON from response (Claude might wrap it in markdown)
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) {
-    console.error("Could not extract JSON from Claude response:", text);
-    throw new Error("Failed to parse Claude response");
+    console.error("Could not extract JSON from OpenAI response:", text);
+    throw new Error("Failed to parse OpenAI response");
   }
 
   const parsed = JSON.parse(jsonMatch[0]) as ResumeInfo;
@@ -117,7 +107,7 @@ export async function POST(request: Request) {
 
     console.log(`[extract] Successfully extracted ${text.length} characters`);
 
-    // Extract structured information using Claude
+    // Extract structured information using OpenAI
     const info = await extractResumeInfo(text);
 
     console.log(`[extract] Extracted info:`, info);

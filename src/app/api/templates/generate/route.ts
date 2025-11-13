@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { adminDb, adminStorage } from "@/lib/firebase-admin";
+import { openai } from "@/lib/openai-client";
 
 type GenerateTemplateBody = {
   userId: string;
@@ -23,39 +23,30 @@ async function extractTextFromPdf(buffer: Buffer): Promise<string> {
 }
 
 async function generateEmailTemplate(resumeText: string) {
-  const apiKey = process.env.CLAUDE_API_KEY;
-  if (!apiKey) {
-    throw new Error("CLAUDE_API_KEY not configured");
+  if (!openai) {
+    throw new Error("OPENAI_API_KEY not configured");
   }
 
-  const anthropic = new Anthropic({ apiKey });
-  
-  console.log("[generate-template] Generating template with Claude");
+  console.log("[generate-template] Generating template with OpenAI");
 
   const prompt = PROMPT_TEMPLATE.replace("{{resumeText}}", resumeText);
 
-  const completion = await anthropic.messages.create({
-    model: "claude-3-sonnet-20240229",
-    max_tokens: 800,
+  const completion = await openai.chat.completions.create({
+    model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
     temperature: 0.3,
+    max_tokens: 800,
     messages: [
       {
         role: "user",
-        content: [
-          {
-            type: "text",
-            text: prompt
-          }
-        ]
+        content: prompt
       }
     ]
   });
 
-  const textBlock = completion.content?.find((block) => block.type === "text");
-  const text = textBlock && textBlock.type === "text" ? textBlock.text : "";
+  const text = completion.choices[0]?.message?.content ?? "";
 
   if (!text) {
-    throw new Error("Claude response was empty");
+    throw new Error("OpenAI response was empty");
   }
 
   const [subjectLine, ...bodyLines] = text.split("\n").filter(Boolean);

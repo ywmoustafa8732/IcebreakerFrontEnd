@@ -63,7 +63,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   const [extractedText, setExtractedText] = useState<string>("");
   const [extracting, setExtracting] = useState(false);
   const [resumeInfo, setResumeInfo] = useState<ResumeInfo | null>(null);
-  const [analyzingWithClaude, setAnalyzingWithClaude] = useState(false);
+  const [analyzingWithAI, setAnalyzingWithAI] = useState(false);
   const [cachedResume, setCachedResume] = useState<any>(null);
   const [loadingCache, setLoadingCache] = useState(false);
   const [showUploadNew, setShowUploadNew] = useState(false);
@@ -132,7 +132,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
   const useCachedResume = async () => {
     if (!cachedResume) return;
 
-    setAnalyzingWithClaude(true);
+    setAnalyzingWithAI(true);
     try {
       // Analyze the cached resume text again to get a fresh email template
       const analyzeResponse = await fetch("/api/analyze-resume", {
@@ -184,7 +184,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         setResumeUploaded(true);
       } else {
         const errorData = await analyzeResponse.json();
-        console.error("Claude analysis failed", analyzeResponse.status, errorData);
+        console.error("AI analysis failed", analyzeResponse.status, errorData);
         toast({
           title: "Analysis failed",
           description: errorData.details || "Couldn't analyze cached resume. Please try uploading a new one.",
@@ -199,7 +199,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         variant: "destructive"
       });
     } finally {
-      setAnalyzingWithClaude(false);
+      setAnalyzingWithAI(false);
     }
   };
 
@@ -294,11 +294,11 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
         
         toast({ 
           title: "Text extracted", 
-          description: `Successfully extracted ${text.length} characters. Analyzing with Claude AI...`
+          description: `Successfully extracted ${text.length} characters. Generating outreach emails...`
         });
         
-        // Analyze with Claude AI
-        setAnalyzingWithClaude(true);
+        // Analyze with AI service
+        setAnalyzingWithAI(true);
         try {
           const analyzeResponse = await fetch("/api/analyze-resume", {
             method: "POST",
@@ -318,7 +318,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
             toast({
               title: "Email template generated!",
-              description: "Claude has created a professional introduction email for you."
+              description: "AI has created a professional introduction email for you."
             });
 
             onParsed?.({
@@ -369,7 +369,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
             }
           } else {
             const errorData = await analyzeResponse.json();
-            console.error("Claude analysis failed", analyzeResponse.status, errorData);
+        console.error("AI analysis failed", analyzeResponse.status, errorData);
             toast({
               title: "Analysis incomplete",
               description: errorData.details || "Text extracted but couldn't analyze with AI.",
@@ -377,14 +377,14 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
             });
           }
         } catch (error) {
-          console.error("Failed to analyze with Claude", error);
+          console.error("Failed to analyze with AI", error);
           toast({
             title: "Analysis incomplete",
             description: "Text extracted but couldn't analyze with AI.",
             variant: "destructive"
           });
         } finally {
-          setAnalyzingWithClaude(false);
+      setAnalyzingWithAI(false);
         }
       } catch (error) {
         console.error("Failed to extract text from PDF", error);
@@ -434,7 +434,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               value={targetGroup}
               onChange={(e) => setTargetGroup(e.target.value)}
               className="bg-black/50 border-purple-500/30 text-white placeholder:text-gray-500 focus:border-purple-500 focus:ring-purple-500/50"
-              disabled={uploading || extracting || analyzingWithClaude}
+              disabled={uploading || extracting || analyzingWithAI}
             />
             <p className="text-xs text-purple-300/80">
               Describe your target audience (e.g., investment bankers, professors, engineers, VCs)
@@ -453,7 +453,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               value={emailPurpose}
               onChange={(e) => setEmailPurpose(e.target.value)}
               className="w-full bg-black/50 border border-blue-500/30 rounded-md px-3 py-2 text-white placeholder:text-gray-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50 resize-none"
-              disabled={uploading || extracting || analyzingWithClaude}
+              disabled={uploading || extracting || analyzingWithAI}
             />
             <p className="text-xs text-blue-300/80">
               Describe what you want to achieve with this email. The AI will craft the message based on your specific goal.
@@ -496,11 +496,11 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               <Button
                 type="button"
                 size="sm"
-                disabled={analyzingWithClaude || uploading || extracting}
+                disabled={analyzingWithAI || uploading || extracting}
                 onClick={useCachedResume}
                 className="gradient-blue-purple hover:opacity-90 text-white border-0 flex-1"
               >
-                {analyzingWithClaude ? "Generating template..." : "Use this resume"}
+                {analyzingWithAI ? "Generating template..." : "Use this resume"}
               </Button>
               <Button
                 type="button"
@@ -545,36 +545,36 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
             ref={fileInputRef} 
             type="file" 
             accept={ACCEPTED_FILES.join(",")} 
-            disabled={uploading || authLoading || extracting || analyzingWithClaude}
+            disabled={uploading || authLoading || extracting || analyzingWithAI}
             className="bg-black/50 border-blue-500/30 text-white file:text-blue-400 file:bg-blue-500/20 file:border-0 file:rounded-md file:px-3 file:py-1 file:mr-4 hover:border-blue-500/50"
           />
           <Button 
             type="button" 
-            disabled={uploading || authLoading || extracting || analyzingWithClaude} 
+            disabled={uploading || authLoading || extracting || analyzingWithAI} 
             onClick={handleUpload}
             className="w-full gradient-blue-purple hover:opacity-90 text-white border-0 glow-blue"
           >
-            {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithClaude ? "Analyzing with AI…" : "Upload resume"}
+            {uploading ? "Uploading…" : extracting ? "Extracting text…" : analyzingWithAI ? "Analyzing with AI…" : "Upload resume"}
           </Button>
         </div>
       )}
 
       {/* Show progress indicators */}
-      {(uploading || extracting || analyzingWithClaude) && (
+      {(uploading || extracting || analyzingWithAI) && (
         <div className="rounded-lg border border-blue-500/30 bg-gradient-to-br from-blue-500/10 to-purple-500/10 backdrop-blur-sm p-6 glow-blue">
           <div className="flex items-center gap-4">
             <div className="animate-spin h-6 w-6 border-3 border-blue-400 border-t-transparent rounded-full"></div>
             <div className="text-sm text-blue-300 font-medium">
               {uploading && "📤 Uploading resume..."}
               {extracting && "📄 Extracting text from PDF..."}
-              {analyzingWithClaude && "🤖 Generating personalized email template with AI..."}
+              {analyzingWithAI && "🤖 Generating personalized email template with AI..."}
             </div>
           </div>
         </div>
       )}
 
       {/* Success message after upload */}
-      {resumeUploaded && !extracting && !analyzingWithClaude && !resumeInfo && (
+      {resumeUploaded && !extracting && !analyzingWithAI && !resumeInfo && (
         <p className="text-sm text-green-400 flex items-center gap-2">
           <span className="text-lg">✓</span> 
           Resume processed successfully!
