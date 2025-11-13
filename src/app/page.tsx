@@ -30,7 +30,7 @@ type GeneratedEmail = {
 };
 
 const ACCEPTED_FILES = ["application/pdf"];
-const BATCH_SIZE = 5;
+const BATCH_SIZE = 10;
 
 let pdfjsLib: typeof import("pdfjs-dist") | null = null;
 
