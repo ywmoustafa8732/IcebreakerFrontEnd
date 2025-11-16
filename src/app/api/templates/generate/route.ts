@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, adminStorage } from "@/lib/firebase-admin";
-import { openai } from "@/lib/openai-client";
+import { createOpenAIChatCompletion, defaultOpenAIModel } from "@/lib/openai-client";
 
 type GenerateTemplateBody = {
   userId: string;
@@ -23,18 +23,14 @@ async function extractTextFromPdf(buffer: Buffer): Promise<string> {
 }
 
 async function generateEmailTemplate(resumeText: string) {
-  if (!openai) {
-    throw new Error("OPENAI_API_KEY not configured");
-  }
-
   console.log("[generate-template] Generating template with OpenAI");
 
   const prompt = PROMPT_TEMPLATE.replace("{{resumeText}}", resumeText);
 
-  const completion = await openai.chat.completions.create({
-    model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
+  const completion = await createOpenAIChatCompletion({
+    model: defaultOpenAIModel,
     temperature: 0.3,
-    max_tokens: 800,
+    maxTokens: 800,
     messages: [
       {
         role: "user",
@@ -43,7 +39,7 @@ async function generateEmailTemplate(resumeText: string) {
     ]
   });
 
-  const text = completion.choices[0]?.message?.content ?? "";
+  const text = completion.text ?? "";
 
   if (!text) {
     throw new Error("OpenAI response was empty");

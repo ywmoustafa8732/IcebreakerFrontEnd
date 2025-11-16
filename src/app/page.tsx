@@ -29,6 +29,17 @@ type GeneratedEmail = {
   declining?: boolean;
 };
 
+type Professor = {
+  name: string;
+  title?: string;
+  research?: string;
+  university?: string;
+  qualifications?: string;
+  location?: string;
+  email?: string;
+  url?: string;
+};
+
 const ACCEPTED_FILES = ["application/pdf"];
 const BATCH_SIZE = 10;
 
@@ -84,6 +95,7 @@ export default function LandingFlowPage() {
   const [generatingEmails, setGeneratingEmails] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
   const [generatedEmails, setGeneratedEmails] = useState<GeneratedEmail[]>([]);
+  const [professors, setProfessors] = useState<Professor[]>([]);
   const [generationError, setGenerationError] = useState<string | null>(null);
 
   const handleResumeUpload = useCallback(
@@ -273,104 +285,185 @@ export default function LandingFlowPage() {
       setGeneratingEmails(true);
       setGenerationError(null);
       setGenerationProgress(0);
-      const results: GeneratedEmail[] = [];
+      setGeneratedEmails([]);
+      setProfessors([]);
 
-      for (let i = 0; i < BATCH_SIZE; i++) {
-        setGenerationProgress(i);
-        const response = await fetch("/api/analyze-resume", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            resumeText,
-            userId: user.uid,
-            targetGroup: "professors aligned with this resume",
-            emailPurpose: "request a conversation about their research and potential collaboration"
-          })
-        });
+      // Progressive generation: request single professors with small concurrency
+      const desired = BATCH_SIZE;
+      const concurrency = 3;
 
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.details || "Failed to generate outreach email");
+      let active = 0;
+      let completed = 0;
+      let stopped = false;
+
+      const launch = async () => {
+        if (stopped) return;
+        if (completed + active >= desired) return;
+        active++;
+        try {
+          const excludeNames = professors.map((p) => p.name);
+          const resp = await fetch("/api/analyze-resume", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "single",
+              resumeText,
+              userId: user.uid,
+              topic: "professors aligned with this resume",
+              excludeNames
+            })
+          });
+          if (resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            const info = data?.info as any;
+            // Accept both {info:{...}} or {success:true, info:{...}}
+            if (info?.professorName || info?.name || data?.name) {
+              // Adapt from single mode shape (info.*) to Professor type
+              const prof: Professor = {
+                name: info.professorName || info.name,
+                title: info.professorTitle || info.title,
+                research: info.professorResearch || info.research,
+                university: info.university,
+                qualifications: info.qualifications,
+                location: info.location,
+                email: info.professorEmail || info.email,
+                url: info.professorUrl || info.url
+              };
+              // Dedup on the client just in case
+              setProfessors((prev) => {
+                if (prev.some((p) => p.name === prof.name)) return prev;
+                const next = [...prev, prof];
+                setGenerationProgress(next.length);
+                return next;
+              });
+            }
+          }
+        } catch (e) {
+          // ignore individual failures; continue
+        } finally {
+          active--;
+          completed++;
+          if (completed < desired) {
+            // launch next task
+            launch();
+          }
         }
+      };
 
-        const data = await response.json();
-        const info = data.info;
+      // Prime the pool
+      for (let i = 0; i < concurrency; i++) launch();
 
-        if (!info?.professorEmail || !info.body || !info.subject) {
-          console.warn("Skipping generation without email or content", info);
-          continue;
-        }
-
-        const saveResponse = await fetch("/api/templates", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userId: user.uid,
-            runName: `Auto outreach to ${info.professorName || "professor"}`,
-            candidateName: info.name || "",
-            candidateEmail: info.email || "",
-            emailTemplate: info.body,
-            body: info.body,
-            subject: info.subject,
-            summary: resumeSummary,
-            professorName: info.professorName || "",
-            professorTitle: info.professorTitle || "",
-            professorResearch: info.professorResearch || "",
-            professorEmail: info.professorEmail,
-            professorUrl: info.professorUrl || "",
-            resumeUrl,
-            campaign: "Automated Outreach"
-          })
-        });
-
-        if (!saveResponse.ok) {
-          const errorData = await saveResponse.json().catch(() => ({}));
-          throw new Error(errorData.details || "Failed to store generated email");
-        }
-
-        const saveData = await saveResponse.json();
-        const templateId = saveData.templateId;
-
-        results.push({
-          templateId,
-          subject: info.subject,
-          body: info.body,
-          professorName: info.professorName,
-          professorTitle: info.professorTitle,
-          professorResearch: info.professorResearch,
-          professorEmail: info.professorEmail,
-          professorUrl: info.professorUrl,
-          status: "pending"
-        });
+      // Wait until we hit desired or a timeout (safety 45s)
+      const startedAt = Date.now();
+      while (generationProgress < desired && Date.now() - startedAt < 45000) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((r) => setTimeout(r, 200));
+        if (professors.length >= desired) break;
       }
+      stopped = true;
 
-      setGenerationProgress(BATCH_SIZE);
-      setGeneratedEmails(results);
-
-      if (results.length === 0) {
+      if (professors.length === 0) {
         toast({
-          title: "No contacts found",
-          description: "We couldn’t find any professors with verified emails. Try rephrasing your resume or try again later.",
+          title: "No professors found",
+          description: "We couldn’t find professors for your focus. Try adjusting the topic and retry.",
           variant: "destructive"
         });
       } else {
         toast({
-          title: "Outreach ready",
-          description: `Prepared ${results.length} outreach drafts. Review, edit, and send them below.`
+          title: "Professors ready",
+          description: `Found ${professors.length} professors aligned with your resume. Generate an email for any you like.`
         });
       }
     } catch (error) {
-      console.error("Failed to generate batch emails", error);
-      setGenerationError(error instanceof Error ? error.message : "Failed to generate emails");
+      console.error("Failed to generate professor list", error);
+      setGenerationError(error instanceof Error ? error.message : "Failed to generate professors");
       toast({
         title: "Generation failed",
-        description: error instanceof Error ? error.message : "We couldn’t generate outreach emails. Try again later.",
+        description: error instanceof Error ? error.message : "We couldn’t generate professors. Try again later.",
         variant: "destructive"
       });
     } finally {
       setGeneratingEmails(false);
     }
   }, [user, resumeText, resumeUrl, resumeSummary, generatingEmails, toast]);
+
+  const handleGenerateEmailForProfessor = useCallback(
+    async (prof: Professor) => {
+      if (!user || !resumeText) return;
+      try {
+        const resp = await fetch("/api/email/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: user.uid,
+            resumeText,
+            professor: prof
+          })
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.details || "Failed to generate email");
+        }
+        const { email } = await resp.json();
+
+        const saveResponse = await fetch("/api/templates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: user.uid,
+            runName: `Auto outreach to ${prof.name}`,
+            candidateName: user.displayName || "",
+            candidateEmail: user.email || "",
+            emailTemplate: email.body,
+            body: email.body,
+            subject: email.subject,
+            summary: resumeSummary,
+            professorName: email.professorName || prof.name,
+            professorTitle: email.professorTitle || prof.title || "",
+            professorResearch: email.professorResearch || prof.research || "",
+            professorEmail: email.professorEmail || prof.email || "",
+            professorUrl: email.professorUrl || prof.url || "",
+            resumeUrl,
+            campaign: "Automated Outreach"
+          })
+        });
+        if (!saveResponse.ok) {
+          const err = await saveResponse.json().catch(() => ({}));
+          throw new Error(err.details || "Failed to store generated email");
+        }
+        const saveData = await saveResponse.json();
+        const templateId = saveData.templateId;
+
+        setGeneratedEmails((prev) => [
+          ...prev,
+          {
+            templateId,
+            subject: email.subject,
+            body: email.body,
+            professorName: email.professorName || prof.name,
+            professorTitle: email.professorTitle || prof.title,
+            professorResearch: email.professorResearch || prof.research,
+            professorEmail: email.professorEmail || prof.email,
+            professorUrl: email.professorUrl || prof.url,
+            status: "pending"
+          }
+        ]);
+
+        toast({
+          title: "Draft ready",
+          description: `Created a draft for ${prof.name}. Review and send below.`
+        });
+      } catch (error) {
+        console.error("Generate per-prof email failed", error);
+        toast({
+          title: "Couldn’t create email",
+          description: error instanceof Error ? error.message : "Try again.",
+          variant: "destructive"
+        });
+      }
+    },
+    [user, resumeText, resumeSummary, resumeUrl, toast]
+  );
 
   const handleUpdateEmailDraft = useCallback(
     (templateId: string, updates: Partial<GeneratedEmail>) => {
@@ -639,7 +732,7 @@ export default function LandingFlowPage() {
                 <div className="rounded-lg border border-primary/30 bg-primary/5 p-6 text-center text-sm text-primary">
                   <div className="flex items-center justify-center gap-2">
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    Generating outreach emails ({generationProgress}/{BATCH_SIZE})…
+                    Generating professors ({generationProgress}/{BATCH_SIZE})…
                   </div>
                 </div>
               )}
@@ -647,6 +740,32 @@ export default function LandingFlowPage() {
               {generationError && (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
                   {generationError}
+                </div>
+              )}
+
+              {professors.length > 0 && (
+                <div className="space-y-4">
+                  <div className="text-sm text-muted-foreground">Select any professor to generate a personalized draft.</div>
+                  <div className="grid gap-4">
+                    {professors.map((p, idx) => (
+                      <Card key={`${p.name}-${idx}`} className="border border-border/70 bg-card/80">
+                        <CardHeader>
+                          <CardTitle className="text-lg">
+                            {p.name} <span className="text-sm text-muted-foreground">{p.title}</span>
+                          </CardTitle>
+                          <CardDescription className="text-xs">
+                            {p.university}{p.location ? ` • ${p.location}` : ""}{p.qualifications ? ` • ${p.qualifications}` : ""}
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="text-sm text-muted-foreground">
+                          {p.research}
+                        </CardContent>
+                        <CardFooter className="flex justify-end">
+                          <Button onClick={() => handleGenerateEmailForProfessor(p)}>Generate email</Button>
+                        </CardFooter>
+                      </Card>
+                    ))}
+                  </div>
                 </div>
               )}
 

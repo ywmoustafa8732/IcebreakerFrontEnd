@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminStorage } from "@/lib/firebase-admin";
-import { openai } from "@/lib/openai-client";
+import { createOpenAIChatCompletion, defaultOpenAIModel } from "@/lib/openai-client";
 
 type ExtractTextBody = {
   userId: string;
@@ -25,10 +25,6 @@ async function extractTextFromPdf(buffer: Buffer): Promise<string> {
 }
 
 async function extractResumeInfo(resumeText: string): Promise<ResumeInfo> {
-  if (!openai) {
-    throw new Error("OPENAI_API_KEY not configured");
-  }
-
   console.log("[extract] Extracting structured data with OpenAI");
 
   const prompt = `Please analyze the following resume text and extract ONLY these specific fields in JSON format:
@@ -42,9 +38,9 @@ Return ONLY valid JSON with these fields. If a field is not found, use null for 
 Resume text:
 ${resumeText}`;
 
-  const completion = await openai.chat.completions.create({
-    model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
-    max_tokens: 500,
+  const completion = await createOpenAIChatCompletion({
+    model: defaultOpenAIModel,
+    maxTokens: 500,
     temperature: 0.1,
     messages: [
       {
@@ -54,7 +50,7 @@ ${resumeText}`;
     ]
   });
 
-  const text = completion.choices[0]?.message?.content ?? "";
+  const text = completion.text ?? "";
 
   if (!text) {
     throw new Error("OpenAI response was empty");
