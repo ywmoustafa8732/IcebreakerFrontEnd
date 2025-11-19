@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useMemo, useState, Suspense } from "react";
 
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
@@ -74,7 +74,7 @@ async function extractTextFromPdf(file: File): Promise<string> {
   return fullText.trim();
 }
 
-export default function LandingFlowPage() {
+function LandingFlowContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -1160,5 +1160,20 @@ export default function LandingFlowPage() {
         </footer>
       </div>
     </div>
+  );
+}
+
+export default function LandingFlowPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/40 flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    }>
+      <LandingFlowContent />
+    </Suspense>
   );
 }

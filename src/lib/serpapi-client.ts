@@ -29,15 +29,15 @@ export async function searchWithSerpAPI() {
   throw new Error("This function is not currently used. Check git history to restore.");
 }
 
-export async function searchProfessional() {
+export async function searchProfessional(): Promise<SerpAPIResult[]> {
   throw new Error("This function is not currently used. Check git history to restore.");
 }
 
-export async function searchForEmail() {
+export async function searchForEmail(): Promise<SerpAPIResult[]> {
   throw new Error("This function is not currently used. Check git history to restore.");
 }
 
-export async function searchBankingProfessionals() {
+export async function searchBankingProfessionals(): Promise<SerpAPIResult[]> {
   throw new Error("This function is not currently used. Check git history to restore.");
 }
 

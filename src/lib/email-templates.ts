@@ -23,3 +23,12 @@ export interface EmailTemplate {
 }
 
 export const EMAIL_TEMPLATES: Record<RecipientType, EmailTemplate> = {} as any;
+
+// Stub functions in case they're imported
+export function detectRecipientType() {
+  return 'academic_outreach' as RecipientType;
+}
+
+export function generateTemplateGuidance() {
+  return '';
+}

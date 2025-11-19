@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 
 import { adminDb } from "@/lib/firebase-admin";
 
+// Force dynamic rendering for this API route
+export const dynamic = 'force-dynamic';
+
 // Get user's cached resume
 export async function GET(request: Request) {
   try {

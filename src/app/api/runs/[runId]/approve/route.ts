@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 
+// Force dynamic rendering for this API route
+export const dynamic = 'force-dynamic';
+
 type RouteContext = {
   params: { runId: string };
 };
