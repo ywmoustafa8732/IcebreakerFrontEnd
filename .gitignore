@@ -61,6 +61,9 @@ node/
 push-to-github.sh
 push-now.sh
 cleanup-repo.sh
+push-all-changes.sh
+comment-unused-code.js
+push-to-vercel.js
 
 # Exclude documentation files that might be from old iterations (optional - uncomment if needed)
 # *.md
