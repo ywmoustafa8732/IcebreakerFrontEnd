@@ -42,9 +42,16 @@ next-env.d.ts
 
 # Exclude nested IcebreakerFrontEnd directory (duplicate)
 /IcebreakerFrontEnd/
+IcebreakerFrontEnd/
 
 # Exclude node binary directory if present
 /node/
+node/
+
+# Exclude large binary files
+*.node
+*.so
+*.dylib
 
 # Exclude backup files
 *.backup
@@ -53,3 +60,8 @@ next-env.d.ts
 # Exclude script files (temporary)
 push-to-github.sh
 push-now.sh
+cleanup-repo.sh
+
+# Exclude documentation files that might be from old iterations (optional - uncomment if needed)
+# *.md
+# !README.md

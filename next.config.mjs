@@ -2,7 +2,19 @@
 const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ["firebase-admin", "googleapis"]
-  }
+  },
+  // Optimize for Vercel deployment
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        net: false,
+        tls: false,
+      };
+    }
+    return config;
+  },
 };
 
 export default nextConfig;
