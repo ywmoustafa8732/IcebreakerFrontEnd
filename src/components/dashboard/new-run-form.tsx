@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { getFirebaseStorage } from "@/lib/firebase-client";
+import { getFirebaseAuth, getFirebaseStorage } from "@/lib/firebase-client";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 import { CampaignSelector } from "@/components/dashboard/campaign-selector";
 
@@ -49,11 +50,39 @@ export function NewRunForm() {
   const [targetGroup, setTargetGroup] = useState("");
   const [emailPurpose, setEmailPurpose] = useState("");
   const { toast } = useToast();
-  const { user } = useFirebaseUser();
+  const { user, loading: authLoading } = useFirebaseUser();
 
-  const totalSteps = 4;
+  const totalSteps = 5;
 
-  // Handle resume upload/selection (Step 1)
+  // Handle Google sign-in (Step 1)
+  const handleGoogleSignIn = async () => {
+    try {
+      const auth = getFirebaseAuth();
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const credential = await signInWithPopup(auth, provider);
+
+      await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: await credential.user.getIdToken() })
+      });
+
+      toast({
+        title: "Signed in!",
+        description: "You can now proceed to upload your resume."
+      });
+    } catch (error) {
+      console.error("Sign-in failed", error);
+      toast({
+        title: "Sign-in failed",
+        description: "We couldn't sign you in. Please try again.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Handle resume upload/selection (Step 2)
   const handleResumeConfirmed = (data: any) => {
     setResumeData({
       text: data.resumeText || data.extractedText,
@@ -67,7 +96,7 @@ export function NewRunForm() {
     });
   };
 
-  // Handle audience input and trigger AI generation (Step 2 Next)
+  // Handle audience input and trigger AI generation (Step 3 Next)
   const handleGenerateEmail = async () => {
     if (!resumeData?.text) {
       toast({
@@ -208,9 +237,80 @@ export function NewRunForm() {
           <div className="space-y-6">
             <div className="text-center space-y-4 py-8">
               <div className="mx-auto w-20 h-20 rounded-full bg-primary flex items-center justify-center text-4xl mb-4 text-primary-foreground">
+                🔐
+              </div>
+              <h3 className="text-2xl font-semibold text-foreground">Step 1: Sign In with Google</h3>
+              <p className="text-muted-foreground max-w-md mx-auto">
+                Sign in with your Google account to get started. This allows us to save your progress and send emails on your behalf.
+              </p>
+            </div>
+
+            {authLoading ? (
+              <Card className="border-border bg-card backdrop-blur-sm">
+                <CardContent className="pt-6">
+                  <div className="flex items-center justify-center gap-3 py-8">
+                    <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full"></div>
+                    <p className="text-primary font-medium">Checking authentication...</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : user ? (
+              <Card className="border-primary/20 bg-primary/5 backdrop-blur-sm">
+                <CardContent className="pt-6">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-2xl">✓</span>
+                    <span className="font-semibold text-primary">Signed in</span>
+                  </div>
+                  <p className="text-sm text-foreground font-medium">{user.email}</p>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    You're signed in! Click Next to continue to resume upload.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="border-border bg-card backdrop-blur-sm">
+                <CardContent className="pt-6">
+                  <Button
+                    onClick={handleGoogleSignIn}
+                    className="w-full"
+                    size="lg"
+                  >
+                    <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24">
+                      <path
+                        fill="currentColor"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="currentColor"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="currentColor"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="currentColor"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                      />
+                    </svg>
+                    Sign in with Google
+                  </Button>
+                  <p className="text-xs text-muted-foreground mt-4 text-center">
+                    By signing in, you agree to our terms of service and privacy policy.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        );
+      case 2:
+        return (
+          <div className="space-y-6">
+            <div className="text-center space-y-4 py-8">
+              <div className="mx-auto w-20 h-20 rounded-full bg-primary flex items-center justify-center text-4xl mb-4 text-primary-foreground">
                 📄
               </div>
-              <h3 className="text-2xl font-semibold text-foreground">Step 1: Upload Your Resume</h3>
+              <h3 className="text-2xl font-semibold text-foreground">Step 2: Upload Your Resume</h3>
               <p className="text-muted-foreground max-w-md mx-auto">
                 Upload your resume so we can extract key information for your outreach campaign.
               </p>
@@ -237,14 +337,14 @@ export function NewRunForm() {
             )}
           </div>
         );
-      case 2:
+      case 3:
         return (
           <div className="space-y-6">
             <div className="text-center space-y-4 py-8">
               <div className="mx-auto w-20 h-20 rounded-full bg-primary/80 flex items-center justify-center text-4xl mb-4 text-primary-foreground">
                 🎯
               </div>
-              <h3 className="text-2xl font-semibold text-foreground">Step 2: Choose Target Audience</h3>
+              <h3 className="text-2xl font-semibold text-foreground">Step 3: Choose Target Audience</h3>
               <p className="text-muted-foreground max-w-md mx-auto">
                 Tell us who you want to reach out to and what you'd like to achieve.
               </p>
@@ -302,14 +402,14 @@ export function NewRunForm() {
             )}
           </div>
         );
-      case 3:
+      case 4:
         return (
           <div className="space-y-6">
             <div className="text-center space-y-4 py-8">
               <div className="mx-auto w-20 h-20 rounded-full bg-primary/80 flex items-center justify-center text-4xl mb-4 text-primary-foreground">
                 📝
               </div>
-              <h3 className="text-2xl font-semibold text-foreground">Step 3: Review & Edit Email</h3>
+              <h3 className="text-2xl font-semibold text-foreground">Step 4: Review & Edit Email</h3>
               <p className="text-muted-foreground max-w-md mx-auto">
                 Review and edit the AI-generated email. Make any adjustments before launching.
               </p>
@@ -378,23 +478,51 @@ export function NewRunForm() {
                     <CardHeader>
                       <CardTitle className="text-sm">Target Recipient</CardTitle>
                     </CardHeader>
-                    <CardContent className="space-y-2 text-sm">
+                    <CardContent className="space-y-4 text-sm">
                       <div>
-                        <span className="font-medium text-muted-foreground">Name:</span>{" "}
-                        <span className="text-foreground">{candidate.professorName}</span>
+                        <label htmlFor="edit-professor-name" className="text-sm font-medium text-foreground">
+                          Name
+                        </label>
+                        <Input
+                          id="edit-professor-name"
+                          type="text"
+                          value={candidate.professorName || ""}
+                          onChange={(e) => setCandidate(prev => prev ? { ...prev, professorName: e.target.value } : null)}
+                          className="mt-2"
+                          placeholder="Recipient name"
+                        />
                       </div>
                       {candidate.professorTitle && (
                         <div>
-                          <span className="font-medium text-muted-foreground">Title:</span>{" "}
-                          <span className="text-foreground">{candidate.professorTitle}</span>
+                          <label htmlFor="edit-professor-title" className="text-sm font-medium text-foreground">
+                            Title
+                          </label>
+                          <Input
+                            id="edit-professor-title"
+                            type="text"
+                            value={candidate.professorTitle || ""}
+                            onChange={(e) => setCandidate(prev => prev ? { ...prev, professorTitle: e.target.value } : null)}
+                            className="mt-2"
+                            placeholder="Recipient title"
+                          />
                         </div>
                       )}
-                      {candidate.professorEmail && (
-                        <div>
-                          <span className="font-medium text-muted-foreground">Email:</span>{" "}
-                          <span className="text-primary">{candidate.professorEmail}</span>
-                        </div>
-                      )}
+                      <div>
+                        <label htmlFor="edit-professor-email" className="text-sm font-medium text-foreground">
+                          Email Address *
+                        </label>
+                        <Input
+                          id="edit-professor-email"
+                          type="email"
+                          value={candidate.professorEmail || ""}
+                          onChange={(e) => setCandidate(prev => prev ? { ...prev, professorEmail: e.target.value } : null)}
+                          className="mt-2"
+                          placeholder="recipient@example.com"
+                        />
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Edit the recipient email address. This will be used when sending the email.
+                        </p>
+                      </div>
                     </CardContent>
                   </Card>
                 )}
@@ -413,14 +541,14 @@ export function NewRunForm() {
             )}
           </div>
         );
-      case 4:
+      case 5:
         return (
           <div className="space-y-6">
             <div className="text-center space-y-4 py-8">
               <div className="mx-auto w-20 h-20 rounded-full bg-primary flex items-center justify-center text-4xl mb-4 text-primary-foreground">
                 🚀
               </div>
-              <h3 className="text-2xl font-semibold text-foreground">Step 4: Launch Your Email</h3>
+              <h3 className="text-2xl font-semibold text-foreground">Step 5: Launch Your Email</h3>
               <p className="text-muted-foreground max-w-md mx-auto">
                 Choose how you'd like to proceed with your outreach email.
               </p>
@@ -523,12 +651,14 @@ export function NewRunForm() {
   const canAdvanceToNextStep = () => {
     switch (currentStep) {
       case 1:
-        return !!resumeData;
+        return !!user; // Must be signed in
       case 2:
-        return targetGroup.trim().length > 0 && emailPurpose.trim().length > 0 && !generating;
+        return !!resumeData;
       case 3:
-        return !!candidate?.emailDraft;
+        return targetGroup.trim().length > 0 && emailPurpose.trim().length > 0 && !generating;
       case 4:
+        return !!candidate?.emailDraft;
+      case 5:
         return true;
       default:
         return false;
@@ -536,8 +666,8 @@ export function NewRunForm() {
   };
 
   const handleNext = () => {
-    if (currentStep === 2 && !candidate) {
-      // Trigger AI generation when moving from Step 2
+    if (currentStep === 3 && !candidate) {
+      // Trigger AI generation when moving from Step 3
       handleGenerateEmail();
       return;
     }
@@ -556,7 +686,7 @@ export function NewRunForm() {
             </div>
             <Progress value={(currentStep / totalSteps) * 100} />
             <div className="flex justify-between text-xs">
-              {[1, 2, 3, 4].map((step) => (
+              {[1, 2, 3, 4, 5].map((step) => (
                 <div
                   key={step}
                   className={`flex flex-col items-center gap-1 ${
@@ -575,7 +705,7 @@ export function NewRunForm() {
                     {step < currentStep ? "✓" : step}
                   </div>
                   <span className="hidden sm:block text-center">
-                    {step === 1 ? "Upload" : step === 2 ? "Audience" : step === 3 ? "Review" : "Launch"}
+                    {step === 1 ? "Sign In" : step === 2 ? "Upload" : step === 3 ? "Audience" : step === 4 ? "Review" : "Launch"}
                   </span>
                 </div>
               ))}
@@ -607,7 +737,7 @@ export function NewRunForm() {
             onClick={handleNext}
             disabled={!canAdvanceToNextStep() || saving || generating}
           >
-            {generating && currentStep === 2 ? "Generating..." : "Next →"}
+            {generating && currentStep === 3 ? "Generating..." : "Next →"}
           </Button>
         ) : (
           <Button

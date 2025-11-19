@@ -89,6 +89,7 @@ export default function LandingFlowPage() {
   const [parsingResume, setParsingResume] = useState(false);
   const [resumeSaved, setResumeSaved] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
+  const [loadingCachedResume, setLoadingCachedResume] = useState(false);
   const [gmailConnected, setGmailConnected] = useState(false);
   const [checkingGmail, setCheckingGmail] = useState(false);
   const [connectingGmail, setConnectingGmail] = useState(false);
@@ -121,10 +122,10 @@ export default function LandingFlowPage() {
         const text = await extractTextFromPdf(file);
         setResumeText(text);
         setResumeSummary(text.substring(0, 400));
-        setStep(2);
+        setStep(3);
         toast({
           title: "Resume parsed",
-          description: "We extracted the contents of your resume. Continue to sign in so we can save it."
+          description: "We extracted the contents of your resume. It will be saved once you sign in."
         });
       } catch (error) {
         console.error("Failed to parse resume", error);
@@ -148,15 +149,16 @@ export default function LandingFlowPage() {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       await signInWithPopup(auth, provider);
+      setStep(2);
       toast({
         title: "Signed in",
-        description: "Resume will be saved to your account."
+        description: "You can now upload your resume."
       });
     } catch (error) {
       console.error("Sign-in failed", error);
       toast({
         title: "Sign-in failed",
-        description: "We couldn’t sign you in. Please try again.",
+        description: "We couldn't sign you in. Please try again.",
         variant: "destructive"
       });
     }
@@ -288,20 +290,72 @@ export default function LandingFlowPage() {
       setGeneratedEmails([]);
       setProfessors([]);
 
-      // Progressive generation: request single professors with small concurrency
-      const desired = BATCH_SIZE;
+      const desired = BATCH_SIZE; // Always generate 10
       const concurrency = 3;
-
+      const currentProfessors: Professor[] = [];
       let active = 0;
       let completed = 0;
       let stopped = false;
+      let specificCount = 0;
+      let broadCount = 0;
+      const maxSpecificAttempts = 15; // Try harder to find specific ones first
+      const maxBroadAttempts = 10; // Then try broader areas
 
-      const launch = async () => {
-        if (stopped) return;
-        if (completed + active >= desired) return;
+      // Helper to normalize names for comparison (remove suffixes, extra spaces, etc.)
+      const normalizeName = (name: string): string => {
+        return name
+          .toLowerCase()
+          .replace(/\s+/g, " ")
+          .replace(/\b(iii|ii|iv|jr|sr|ph\.?d\.?)\b/gi, "")
+          .trim();
+      };
+
+      // Helper to check if two professors are duplicates
+      const isDuplicate = (prof1: Professor, prof2: Professor): boolean => {
+        // Check exact name match
+        if (prof1.name === prof2.name) return true;
+        
+        // Check normalized name match (handles "Frank J. Doyle" vs "Frank J. Doyle III")
+        if (normalizeName(prof1.name) === normalizeName(prof2.name)) return true;
+        
+        // Check email match (if both have emails)
+        if (prof1.email && prof2.email && prof1.email.toLowerCase() === prof2.email.toLowerCase()) {
+          return true;
+        }
+        
+        // Check university + normalized name match
+        if (prof1.university && prof2.university && 
+            prof1.university.toLowerCase() === prof2.university.toLowerCase() &&
+            normalizeName(prof1.name) === normalizeName(prof2.name)) {
+          return true;
+        }
+        
+        return false;
+      };
+
+      // Helper to get current professors list (always use the latest)
+      const getCurrentProfessors = () => currentProfessors;
+      const addProfessor = (prof: Professor) => {
+        // Check for duplicates using improved logic
+        if (!currentProfessors.some((p) => isDuplicate(p, prof))) {
+          currentProfessors.push(prof);
+          setProfessors([...currentProfessors]);
+          setGenerationProgress(currentProfessors.length);
+          return true;
+        }
+        return false;
+      };
+
+      // Phase 1: Find professors specifically aligned with resume
+      const launchSpecific = async () => {
+        const current = getCurrentProfessors();
+        if (stopped || current.length >= desired) return;
+        if (completed + active >= maxSpecificAttempts) return;
         active++;
         try {
-          const excludeNames = professors.map((p) => p.name);
+          // Exclude both exact names and normalized names to prevent duplicates
+          const excludeNames = current.map((p) => p.name);
+          const excludeNormalizedNames = current.map((p) => normalizeName(p.name));
           const resp = await fetch("/api/analyze-resume", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -310,15 +364,13 @@ export default function LandingFlowPage() {
               resumeText,
               userId: user.uid,
               topic: "professors aligned with this resume",
-              excludeNames
+              excludeNames: [...excludeNames, ...excludeNormalizedNames]
             })
           });
           if (resp.ok) {
             const data = await resp.json().catch(() => ({}));
             const info = data?.info as any;
-            // Accept both {info:{...}} or {success:true, info:{...}}
             if (info?.professorName || info?.name || data?.name) {
-              // Adapt from single mode shape (info.*) to Professor type
               const prof: Professor = {
                 name: info.professorName || info.name,
                 title: info.professorTitle || info.title,
@@ -329,13 +381,9 @@ export default function LandingFlowPage() {
                 email: info.professorEmail || info.email,
                 url: info.professorUrl || info.url
               };
-              // Dedup on the client just in case
-              setProfessors((prev) => {
-                if (prev.some((p) => p.name === prof.name)) return prev;
-                const next = [...prev, prof];
-                setGenerationProgress(next.length);
-                return next;
-              });
+              if (addProfessor(prof)) {
+                specificCount++;
+              }
             }
           }
         } catch (e) {
@@ -343,35 +391,134 @@ export default function LandingFlowPage() {
         } finally {
           active--;
           completed++;
-          if (completed < desired) {
-            // launch next task
-            launch();
+          const current = getCurrentProfessors();
+          if (current.length < desired && completed < maxSpecificAttempts) {
+            launchSpecific();
           }
         }
       };
 
-      // Prime the pool
-      for (let i = 0; i < concurrency; i++) launch();
+      // Phase 2: Find professors in broader/similar areas if we need more
+      const launchBroad = async () => {
+        const current = getCurrentProfessors();
+        if (stopped || current.length >= desired) return;
+        if (broadCount >= maxBroadAttempts) return;
+        active++;
+        broadCount++;
+        try {
+          // Exclude both exact names and normalized names to prevent duplicates
+          const excludeNames = current.map((p) => p.name);
+          const excludeNormalizedNames = current.map((p) => normalizeName(p.name));
+          // Extract broad field from resume (e.g., "computer science", "machine learning", "AI")
+          const broadTopic = resumeText.toLowerCase().includes("computer") || resumeText.toLowerCase().includes("cs") 
+            ? "computer science professors"
+            : resumeText.toLowerCase().includes("machine learning") || resumeText.toLowerCase().includes("ml")
+            ? "machine learning and AI professors"
+            : resumeText.toLowerCase().includes("data") || resumeText.toLowerCase().includes("analytics")
+            ? "data science professors"
+            : resumeText.toLowerCase().includes("engineering")
+            ? "engineering professors"
+            : "academic professors in similar research areas";
+          
+          const resp = await fetch("/api/analyze-resume", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "single",
+              resumeText,
+              userId: user.uid,
+              topic: broadTopic,
+              excludeNames: [...excludeNames, ...excludeNormalizedNames]
+            })
+          });
+          if (resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            const info = data?.info as any;
+            if (info?.professorName || info?.name || data?.name) {
+              const prof: Professor = {
+                name: info.professorName || info.name,
+                title: info.professorTitle || info.title,
+                research: info.professorResearch || info.research,
+                university: info.university,
+                qualifications: info.qualifications,
+                location: info.location,
+                email: info.professorEmail || info.email,
+                url: info.professorUrl || info.url
+              };
+              const added = addProfessor(prof);
+              const current = getCurrentProfessors();
+              if (current.length < desired) {
+                if (added) {
+                  launchBroad();
+                } else {
+                  launchBroad();
+                }
+              }
+            } else {
+              const current = getCurrentProfessors();
+              if (current.length < desired) {
+                launchBroad();
+              }
+            }
+          } else {
+            const current = getCurrentProfessors();
+            if (current.length < desired) {
+              launchBroad();
+            }
+          }
+        } catch (e) {
+          // ignore individual failures; continue
+        } finally {
+          active--;
+          const current = getCurrentProfessors();
+          if (current.length < desired && broadCount < maxBroadAttempts) {
+            launchBroad();
+          }
+        }
+      };
 
-      // Wait until we hit desired or a timeout (safety 45s)
-      const startedAt = Date.now();
-      while (generationProgress < desired && Date.now() - startedAt < 45000) {
-        // eslint-disable-next-line no-await-in-loop
+      // Start Phase 1: Specific professors
+      for (let i = 0; i < concurrency; i++) launchSpecific();
+
+      // Wait for Phase 1 to complete or timeout
+      const phase1Start = Date.now();
+      while (getCurrentProfessors().length < desired && Date.now() - phase1Start < 30000) {
         await new Promise((r) => setTimeout(r, 200));
-        if (professors.length >= desired) break;
+        const current = getCurrentProfessors();
+        if (completed >= maxSpecificAttempts || current.length >= desired) break;
       }
-      stopped = true;
 
-      if (professors.length === 0) {
+      // Phase 2: If we still need more, search broader areas
+      const currentAfterPhase1 = getCurrentProfessors();
+      if (currentAfterPhase1.length < desired) {
+        console.log(`Found ${currentAfterPhase1.length} specific professors, searching broader areas for ${desired - currentAfterPhase1.length} more...`);
+        active = 0;
+        for (let i = 0; i < concurrency && getCurrentProfessors().length < desired; i++) {
+          launchBroad();
+        }
+
+        // Wait for Phase 2
+        const phase2Start = Date.now();
+        while (getCurrentProfessors().length < desired && Date.now() - phase2Start < 30000) {
+          await new Promise((r) => setTimeout(r, 200));
+          const current = getCurrentProfessors();
+          if (broadCount >= maxBroadAttempts || current.length >= desired) break;
+        }
+      }
+
+      stopped = true;
+      const finalProfessors = getCurrentProfessors();
+
+      if (finalProfessors.length === 0) {
         toast({
           title: "No professors found",
-          description: "We couldn’t find professors for your focus. Try adjusting the topic and retry.",
+          description: "We couldn't find professors for your focus. Try adjusting the topic and retry.",
           variant: "destructive"
         });
       } else {
         toast({
           title: "Professors ready",
-          description: `Found ${professors.length} professors aligned with your resume. Generate an email for any you like.`
+          description: `Found ${finalProfessors.length} professors${specificCount < desired ? ` (${specificCount} specific, ${finalProfessors.length - specificCount} in similar areas)` : ""}. Generate an email for any you like.`
         });
       }
     } catch (error) {
@@ -379,13 +526,21 @@ export default function LandingFlowPage() {
       setGenerationError(error instanceof Error ? error.message : "Failed to generate professors");
       toast({
         title: "Generation failed",
-        description: error instanceof Error ? error.message : "We couldn’t generate professors. Try again later.",
+        description: error instanceof Error ? error.message : "We couldn't generate professors. Try again later.",
         variant: "destructive"
       });
     } finally {
       setGeneratingEmails(false);
     }
   }, [user, resumeText, resumeUrl, resumeSummary, generatingEmails, toast]);
+
+  const handleDeclineProfessor = useCallback((prof: Professor) => {
+    setProfessors((prev) => prev.filter((p) => p.name !== prof.name));
+    toast({
+      title: "Professor declined",
+      description: `${prof.name} has been removed from your list.`
+    });
+  }, [toast]);
 
   const handleGenerateEmailForProfessor = useCallback(
     async (prof: Professor) => {
@@ -503,26 +658,53 @@ export default function LandingFlowPage() {
   const handleSend = useCallback(async (email: GeneratedEmail) => {
     if (!user) return;
 
+    // Validate recipient email
+    if (!email.professorEmail || !email.professorEmail.includes("@")) {
+      toast({
+        title: "Invalid email address",
+        description: "Please enter a valid recipient email address.",
+        variant: "destructive"
+      });
+      return;
+    }
+
     try {
       handleUpdateEmailDraft(email.templateId, { sending: true });
 
-      await fetch(`/api/runs/${email.templateId}`, {
+      // Update the run with the latest email data (including edited recipient email)
+      const updateResponse = await fetch(`/api/runs/${email.templateId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: user.uid,
           subject: email.subject,
           body: email.body,
-          professorEmail: email.professorEmail
+          emailTemplate: email.body,
+          professorEmail: email.professorEmail,
+          professorName: email.professorName,
+          professorTitle: email.professorTitle,
+          professorResearch: email.professorResearch
         })
       });
 
-      await fetch(`/api/runs/${email.templateId}/approve`, {
+      if (!updateResponse.ok) {
+        const errorData = await updateResponse.json().catch(() => ({}));
+        throw new Error(errorData.details || errorData.error || "Failed to update email");
+      }
+
+      // Approve the run
+      const approveResponse = await fetch(`/api/runs/${email.templateId}/approve`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: user.uid })
       });
 
+      if (!approveResponse.ok) {
+        const errorData = await approveResponse.json().catch(() => ({}));
+        throw new Error(errorData.details || errorData.error || "Failed to approve email");
+      }
+
+      // Send via Gmail API
       const sendResponse = await fetch(`/api/runs/${email.templateId}/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -531,42 +713,94 @@ export default function LandingFlowPage() {
 
       if (!sendResponse.ok) {
         const errorData = await sendResponse.json().catch(() => ({}));
+        
+        // Handle Gmail connection issues
+        if (errorData.needsAuth) {
+          toast({
+            title: "Gmail connection required",
+            description: "Please connect your Gmail account to send emails.",
+            variant: "destructive"
+          });
+          return;
+        }
+        
         throw new Error(errorData.details || errorData.error || "Failed to send email");
       }
 
       handleUpdateEmailDraft(email.templateId, { status: "sent", sending: false });
       toast({
-        title: "Email sent",
-        description: `Message sent to ${email.professorName || "the professor"}.`
+        title: "Email sent successfully",
+        description: `Message sent to ${email.professorEmail} via Gmail.`
       });
     } catch (error) {
       console.error("Failed to send email", error);
       handleUpdateEmailDraft(email.templateId, { sending: false });
       toast({
         title: "Sending failed",
-        description: error instanceof Error ? error.message : "We couldn’t send that email.",
+        description: error instanceof Error ? error.message : "We couldn't send that email.",
         variant: "destructive"
       });
     }
   }, [user, handleUpdateEmailDraft, toast]);
 
+  // Load cached resume when user signs in
+  const loadCachedResume = useCallback(async (): Promise<boolean> => {
+    if (!user || loadingCachedResume) return false;
+    
+    setLoadingCachedResume(true);
+    try {
+      const response = await fetch(`/api/resumes?userId=${user.uid}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.hasResume && data.resume) {
+          // Auto-load the cached resume
+          setResumeText(data.resume.resumeText || "");
+          setResumeSummary((data.resume.resumeText || "").substring(0, 400));
+          setResumeUrl(data.resume.fileUrl || null);
+          setResumeName(data.resume.fileName || data.resume.name || "Previous Resume");
+          setResumeSaved(true);
+          setStep(3); // Skip to Gmail connection step
+          toast({
+            title: "Resume loaded",
+            description: "We found your previous resume. You can proceed to connect Gmail."
+          });
+          return true; // Indicate that a cached resume was found
+        }
+      }
+    } catch (error) {
+      console.error("Failed to load cached resume:", error);
+    } finally {
+      setLoadingCachedResume(false);
+    }
+    return false; // No cached resume found
+  }, [user, loadingCachedResume, toast]);
+
   useEffect(() => {
-    if (!userLoading && user && resumeText && !resumeSaved) {
+    if (!userLoading && user && step === 1) {
+      // Check for cached resume when user signs in
+      loadCachedResume().then((hasCachedResume) => {
+        // If no cached resume was found, advance to step 2 (upload)
+        if (!hasCachedResume) {
+          setStep(2);
+        }
+      });
+    }
+  }, [user, userLoading, step, loadCachedResume]);
+
+  useEffect(() => {
+    // Only save if user is signed in, has resume text, hasn't saved yet, and has a file to upload
+    // (cached resumes are already saved, so we skip them)
+    if (!userLoading && user && resumeText && !resumeSaved && resumeFile) {
       saveResumeToFirebase();
     }
-  }, [user, userLoading, resumeText, resumeSaved, saveResumeToFirebase]);
+  }, [user, userLoading, resumeText, resumeSaved, resumeFile, saveResumeToFirebase]);
 
   useEffect(() => {
     if (!user || !resumeText) return;
     refreshGmailStatus();
   }, [user, resumeText, refreshGmailStatus]);
 
-  useEffect(() => {
-    if (gmailConnected && generatedEmails.length === 0 && !generatingEmails) {
-      setStep(4);
-      generateBatchEmails();
-    }
-  }, [gmailConnected, generatedEmails.length, generatingEmails, generateBatchEmails]);
+  // Removed auto-generation - professors will only be generated when user clicks the button
 
   useEffect(() => {
     if (!searchParams) return;
@@ -618,51 +852,6 @@ export default function LandingFlowPage() {
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-sm font-semibold">
                     1
                   </span>
-                  Upload your resume
-                </CardTitle>
-                <CardDescription>We’ll read your resume to understand your background and focus areas.</CardDescription>
-              </div>
-              {resumeStepComplete && <CheckCircle2 className="h-6 w-6 text-primary" />}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6">
-                <div className="flex flex-col items-center gap-4 text-center">
-                  <Upload className="h-10 w-10 text-primary/80" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">
-                      Upload a PDF resume. We’ll parse it locally before saving it to Firebase once you sign in.
-                    </p>
-                  </div>
-                  <Input
-                    type="file"
-                    accept=".pdf"
-                    disabled={parsingResume}
-                    onChange={handleResumeUpload}
-                  />
-                  {parsingResume && (
-                    <div className="flex items-center gap-2 text-sm text-primary">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Reading resume…
-                    </div>
-                  )}
-                  {resumeName && (
-                    <div className="text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">{resumeName}</span> parsed successfully.
-                    </div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Step 2 */}
-          <Card className={`border ${step >= 2 ? "border-primary/40" : "border-border"} ${resumeStepComplete ? "" : "opacity-60 pointer-events-none"}`}>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-sm font-semibold">
-                    2
-                  </span>
                   Sign in with Google
                 </CardTitle>
                 <CardDescription>We save your resume to your secure Firebase profile.</CardDescription>
@@ -685,8 +874,85 @@ export default function LandingFlowPage() {
             </CardContent>
           </Card>
 
+          {/* Step 2 */}
+          <Card className={`border ${step >= 2 ? "border-primary/40" : "border-border"} ${authStepComplete ? "" : "opacity-60 pointer-events-none"}`}>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-sm font-semibold">
+                    2
+                  </span>
+                  Upload your resume
+                </CardTitle>
+                <CardDescription>We'll read your resume to understand your background and focus areas.</CardDescription>
+              </div>
+              {resumeStepComplete && <CheckCircle2 className="h-6 w-6 text-primary" />}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {loadingCachedResume ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-sm text-primary">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Checking for previous resume…
+                </div>
+              ) : resumeStepComplete ? (
+                <div className="rounded-lg border border-primary/30 bg-primary/5 p-6">
+                  <div className="flex flex-col items-center gap-4 text-center">
+                    <CheckCircle2 className="h-10 w-10 text-primary" />
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{resumeName}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Your resume is ready. You can proceed to connect Gmail or upload a new resume.
+                      </p>
+                    </div>
+                    <div>
+                      <Input
+                        type="file"
+                        accept=".pdf"
+                        disabled={parsingResume}
+                        onChange={handleResumeUpload}
+                        className="hidden"
+                        id="resume-upload-input"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => document.getElementById("resume-upload-input")?.click()}
+                        disabled={parsingResume}
+                      >
+                        Upload New Resume
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6">
+                  <div className="flex flex-col items-center gap-4 text-center">
+                    <Upload className="h-10 w-10 text-primary/80" />
+                    <div>
+                      <p className="text-sm text-muted-foreground">
+                        Upload a PDF resume. We'll parse it locally before saving it to Firebase.
+                      </p>
+                    </div>
+                    <Input
+                      type="file"
+                      accept=".pdf"
+                      disabled={parsingResume}
+                      onChange={handleResumeUpload}
+                    />
+                    {parsingResume && (
+                      <div className="flex items-center gap-2 text-sm text-primary">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Reading resume…
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Step 3 */}
-          <Card className={`border ${step >= 3 ? "border-primary/40" : "border-border"} ${(resumeStepComplete && authStepComplete) ? "" : "opacity-60 pointer-events-none"}`}>
+          <Card className={`border ${step >= 3 ? "border-primary/40" : "border-border"} ${(authStepComplete && resumeStepComplete) ? "" : "opacity-60 pointer-events-none"}`}>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="flex items-center gap-2 text-lg">
@@ -728,6 +994,21 @@ export default function LandingFlowPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+              {!professors.length && !generatingEmails && !generationError && (
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-6 text-center">
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Click the button below to find professors aligned with your resume.
+                  </p>
+                  <Button
+                    onClick={() => generateBatchEmails()}
+                    disabled={!resumeText || !user || generatingEmails}
+                    size="lg"
+                  >
+                    Generate Professors
+                  </Button>
+                </div>
+              )}
+
               {generatingEmails && (
                 <div className="rounded-lg border border-primary/30 bg-primary/5 p-6 text-center text-sm text-primary">
                   <div className="flex items-center justify-center gap-2">
@@ -740,6 +1021,14 @@ export default function LandingFlowPage() {
               {generationError && (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
                   {generationError}
+                  <Button
+                    onClick={() => generateBatchEmails()}
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                  >
+                    Try Again
+                  </Button>
                 </div>
               )}
 
@@ -760,7 +1049,13 @@ export default function LandingFlowPage() {
                         <CardContent className="text-sm text-muted-foreground">
                           {p.research}
                         </CardContent>
-                        <CardFooter className="flex justify-end">
+                        <CardFooter className="flex justify-end gap-2">
+                          <Button 
+                            variant="outline" 
+                            onClick={() => handleDeclineProfessor(p)}
+                          >
+                            Decline
+                          </Button>
                           <Button onClick={() => handleGenerateEmailForProfessor(p)}>Generate email</Button>
                         </CardFooter>
                       </Card>
@@ -802,8 +1097,21 @@ export default function LandingFlowPage() {
                             disabled={email.status !== "pending"}
                           />
                         </div>
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium text-foreground">Recipient Email Address *</label>
+                          <Input
+                            type="email"
+                            value={email.professorEmail || ""}
+                            onChange={(event) => handleUpdateEmailDraft(email.templateId, { professorEmail: event.target.value })}
+                            disabled={email.status !== "pending"}
+                            placeholder="recipient@example.com"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Edit the recipient email address. This will be used when sending the email.
+                          </p>
+                        </div>
                         <p className="text-xs text-muted-foreground">
-                          Sending from: {user?.email || "Your connected Gmail account"} · To: {email.professorEmail}
+                          Sending from: {user?.email || "Your connected Gmail account"}
                         </p>
                       </CardContent>
                       <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

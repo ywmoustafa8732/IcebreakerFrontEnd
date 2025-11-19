@@ -104,6 +104,46 @@ export async function POST(
 
     oauth2Client.setCredentials(gmailTokens);
 
+    // Refresh token if needed
+    try {
+      const isExpired = gmailTokens.expiry_date && gmailTokens.expiry_date < Date.now();
+      if (isExpired && gmailTokens.refresh_token) {
+        console.log(`[runs/${runId}/send] Token expired, refreshing...`);
+        oauth2Client.setCredentials({
+          refresh_token: gmailTokens.refresh_token
+        });
+        const { credentials } = await oauth2Client.refreshAccessToken();
+        // Update tokens in Firestore
+        await adminDb
+          .collection("users")
+          .doc(userId)
+          .update({
+            gmailTokens: credentials
+          });
+        oauth2Client.setCredentials(credentials);
+        console.log(`[runs/${runId}/send] ✓ Token refreshed`);
+      } else if (isExpired && !gmailTokens.refresh_token) {
+        console.warn(`[runs/${runId}/send] Token expired but no refresh_token available`);
+        // Try to use the token anyway - might still work
+      }
+    } catch (refreshError: any) {
+      console.error(`[runs/${runId}/send] Token refresh failed:`, refreshError);
+      // If refresh fails, try to continue with original tokens
+      // If that also fails, we'll catch it in the Gmail API call below
+      if (refreshError.message?.includes("invalid_grant") || refreshError.message?.includes("revoked")) {
+        // Token was revoked, user needs to reconnect
+        return NextResponse.json(
+          { 
+            error: "Gmail authentication expired", 
+            details: "Please reconnect your Gmail account",
+            needsAuth: true,
+            authUrl: `/api/auth/gmail?userId=${userId}`
+          },
+          { status: 401 }
+        );
+      }
+    }
+
     const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
     // Prepare email

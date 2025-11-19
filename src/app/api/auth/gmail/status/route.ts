@@ -22,12 +22,18 @@ export async function GET(request: Request) {
     const userData = userDoc.data();
     const gmailTokens = userData?.gmailTokens;
 
-    const connected = !!(gmailTokens && gmailTokens.access_token);
+    // Check if tokens exist and have access_token
+    // Even if expired, we consider it "connected" since we can refresh it
+    const hasTokens = !!(gmailTokens && gmailTokens.access_token);
+    const isExpired = hasTokens && gmailTokens.expiry_date && gmailTokens.expiry_date < Date.now();
+    
+    const connected = hasTokens; // Connected if tokens exist (even if expired, we can refresh)
 
-    console.log(`[gmail-status] User ${userId} Gmail connection:`, connected);
+    console.log(`[gmail-status] User ${userId} Gmail connection:`, connected, isExpired ? "(expired, but refreshable)" : "");
 
     return NextResponse.json({ 
       connected,
+      expired: isExpired,
       connectedAt: userData?.gmailConnectedAt || null
     });
   } catch (error) {

@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Exclude nested IcebreakerFrontEnd directory (duplicate)
+/IcebreakerFrontEnd/
+
+# Exclude node binary directory if present
+/node/
+
+# Exclude backup files
+*.backup
+*.bak
+
+# Exclude script files (temporary)
+push-to-github.sh
+push-now.sh

@@ -109,6 +109,15 @@ ${body.resumeText}`;
     // Step 2: Use GPT-5.1 to find relevant professor(s) based on keywords
     console.log("[analyze-resume] Step 2: Finding relevant professor using GPT-5.1");
 
+    // Helper to normalize names for duplicate checking (handles variations like "Frank J. Doyle" vs "Frank J. Doyle III")
+    const normalizeName = (name: string): string => {
+      return name
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/\b(iii|ii|iv|jr|sr|ph\.?d\.?)\b/gi, "")
+        .trim();
+    };
+
     // Build exclusion lists from prior runs for this user to avoid duplicates
 		const blockedNames = new Set<string>();
     const blockedEmails = new Set<string>();
@@ -122,7 +131,10 @@ ${body.resumeText}`;
           .get();
         for (const doc of prior.docs) {
           const d: any = doc.data();
-          if (d.professorName && typeof d.professorName === "string") blockedNames.add(d.professorName);
+          if (d.professorName && typeof d.professorName === "string") {
+            blockedNames.add(d.professorName);
+            blockedNames.add(normalizeName(d.professorName)); // Also add normalized version
+          }
           if (d.professorEmail && typeof d.professorEmail === "string") blockedEmails.add(d.professorEmail.toLowerCase());
         }
       } catch (e) {
@@ -130,9 +142,14 @@ ${body.resumeText}`;
       }
     }
 		// Also exclude any names provided by the client (already shown in UI)
+		
 		if (Array.isArray(body.excludeNames)) {
 			for (const n of body.excludeNames) {
-				if (typeof n === "string" && n.trim()) blockedNames.add(n.trim());
+				if (typeof n === "string" && n.trim()) {
+					const normalized = normalizeName(n.trim());
+					blockedNames.add(n.trim()); // Add exact name
+					blockedNames.add(normalized); // Add normalized version
+				}
 			}
 		}
 
@@ -190,6 +207,22 @@ Return ONLY valid JSON in this structure:
       const chosen: ProfessorInfo[] = [];
       const seenNames = new Set<string>();
       const seenEmails = new Set<string>();
+      
+      // Helper to check if a professor is a duplicate
+      const isDuplicate = (prof: ProfessorInfo, existing: ProfessorInfo[]): boolean => {
+        const profNormalized = normalizeName(prof.name);
+        for (const existingProf of existing) {
+          // Check exact name match
+          if (prof.name.toLowerCase() === existingProf.name.toLowerCase()) return true;
+          // Check normalized name match
+          if (profNormalized === normalizeName(existingProf.name)) return true;
+          // Check email match
+          if (prof.email && existingProf.email && prof.email.toLowerCase() === existingProf.email.toLowerCase()) {
+            return true;
+          }
+        }
+        return false;
+      };
 
       for (let attempt = 1; attempt <= maxFindAttempts && chosen.length < 10; attempt++) {
         const prompt = attempt === 1
@@ -215,9 +248,19 @@ Return ONLY valid JSON in this structure:
         for (const p of list) {
           if (!p?.name || !p?.email) continue;
           const lowerEmail = String(p.email).toLowerCase();
-          if (blockedNames.has(p.name) || blockedEmails.has(lowerEmail)) continue;
-          if (seenNames.has(p.name) || seenEmails.has(lowerEmail)) continue;
+          const normalizedName = normalizeName(p.name);
+          
+          // Check against blocked names (exact and normalized)
+          if (blockedNames.has(p.name) || blockedNames.has(normalizedName) || blockedEmails.has(lowerEmail)) continue;
+          
+          // Check against seen names (exact and normalized)
+          if (seenNames.has(p.name) || seenNames.has(normalizedName) || seenEmails.has(lowerEmail)) continue;
+          
+          // Use improved duplicate checking
+          if (isDuplicate(p, chosen)) continue;
+          
           seenNames.add(p.name);
+          seenNames.add(normalizedName); // Also track normalized name
           seenEmails.add(lowerEmail);
           chosen.push(p);
           if (chosen.length === 10) break;
