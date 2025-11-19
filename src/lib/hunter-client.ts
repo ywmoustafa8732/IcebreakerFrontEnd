@@ -1,22 +1,14 @@
-/* UNUSED CODE - COMMENTED OUT
- * This file is not currently used in the application
+/* UNUSED CODE - This file is not currently used in the application
  * Date: 2024-12-19
  * 
- * To re-enable, remove this comment block and the closing comment
- * 
- * This file was used for Hunter.io API integration but is not
- * currently imported or used anywhere in the codebase.
+ * To re-enable, check git history for the original content
  */
 
-/*
- * Original file content has been commented out
- * File: src/lib/hunter-client.ts
- * 
- * This file contained:
- * - Hunter.io email finder functionality
- * - Email verification functionality
- * 
- * If you need to re-enable this, check git history for the original content
- */
+// Stub exports to prevent TypeScript errors
+export async function findEmailWithHunter() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
 
-/* END OF UNUSED CODE */
+export async function verifyEmailWithHunter() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}

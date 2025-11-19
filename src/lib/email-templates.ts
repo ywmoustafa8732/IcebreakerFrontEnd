@@ -1,20 +1,25 @@
-/* UNUSED CODE - COMMENTED OUT
- * This file is not currently used in the application
+/* UNUSED CODE - This file is not currently used in the application
  * Date: 2024-12-19
  * 
- * To re-enable, remove this comment block and the closing comment
- * 
- * This file was used for email templates but is not
- * currently imported or used anywhere in the codebase.
+ * To re-enable, check git history for the original content
  */
 
-/*
- * Original file content has been commented out
- * File: src/lib/email-templates.ts
- * 
- * This file contained email templates for different recipient types
- * 
- * If you need to re-enable this, check git history for the original content
- */
+// Stub exports to prevent TypeScript errors
+export type RecipientType = 
+  | 'academic_outreach'
+  | 'finance_outreach'
+  | 'tech_outreach'
+  | 'investor_outreach'
+  | 'corporate_outreach'
+  | 'nonprofit_outreach'
+  | 'biotech_outreach';
 
-/* END OF UNUSED CODE */
+export interface EmailTemplate {
+  name: RecipientType;
+  keywords: string[];
+  description: string;
+  template: string;
+  placeholders: string[];
+}
+
+export const EMAIL_TEMPLATES: Record<RecipientType, EmailTemplate> = {} as any;

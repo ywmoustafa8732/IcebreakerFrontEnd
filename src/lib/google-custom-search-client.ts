@@ -1,23 +1,41 @@
-/* UNUSED CODE - COMMENTED OUT
- * This file is not currently used in the application
+/* UNUSED CODE - This file is not currently used in the application
  * Date: 2024-12-19
  * 
- * To re-enable, remove this comment block and the closing comment
- * 
- * This file was used for Google Custom Search API integration but is not
- * currently imported or used anywhere in the codebase.
+ * To re-enable, check git history for the original content
  */
 
-/*
- * Original file content has been commented out
- * File: src/lib/google-custom-search-client.ts
- * 
- * This file contained:
- * - Google Custom Search API client functions
- * - Professional search functionality
- * - Email search functionality
- * 
- * If you need to re-enable this, check git history for the original content
- */
+// Stub exports to prevent TypeScript errors
+export interface GoogleSearchResult {
+  title: string;
+  link: string;
+  snippet: string;
+  displayed_link?: string;
+}
 
-/* END OF UNUSED CODE */
+export interface GoogleSearchResponse {
+  items?: Array<{
+    title: string;
+    link: string;
+    snippet: string;
+    displayLink?: string;
+  }>;
+  searchInformation?: {
+    totalResults?: string;
+  };
+}
+
+export async function searchWithGoogleCustomSearch() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function searchProfessionalWithGoogle() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function searchForEmailWithGoogle() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function checkGoogleCustomSearchStatus() {
+  return { status: "disabled", message: "This feature is not currently used." };
+}

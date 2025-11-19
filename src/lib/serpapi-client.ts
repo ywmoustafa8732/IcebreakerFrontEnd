@@ -1,22 +1,46 @@
-/* UNUSED CODE - COMMENTED OUT
- * This file is not currently used in the application
+/* UNUSED CODE - This file is not currently used in the application
  * Date: 2024-12-19
  * 
- * To re-enable, remove this comment block and the closing comment
- * 
- * This file was used for SerpAPI integration but is not
- * currently imported or used anywhere in the codebase.
+ * To re-enable, check git history for the original content
  */
 
-/*
- * Original file content has been commented out
- * File: src/lib/serpapi-client.ts
- * 
- * This file contained:
- * - SerpAPI deep search functionality
- * - Professional search across multiple sources
- * 
- * If you need to re-enable this, check git history for the original content
- */
+// Stub exports to prevent TypeScript errors
+export interface SerpAPISearchParams {
+  query: string;
+  searchType?: 'google' | 'linkedin' | 'google_scholar';
+  location?: string;
+  num?: number;
+  start?: number;
+}
 
-/* END OF UNUSED CODE */
+export interface SerpAPIResult {
+  title: string;
+  link: string;
+  snippet: string;
+  position?: number;
+  displayed_link?: string;
+}
+
+export interface SerpAPIResponse {
+  organic_results?: SerpAPIResult[];
+}
+
+export async function searchWithSerpAPI() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function searchProfessional() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function searchForEmail() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function searchBankingProfessionals() {
+  throw new Error("This function is not currently used. Check git history to restore.");
+}
+
+export async function checkSerpAPIStatus() {
+  return { status: "disabled", message: "This feature is not currently used." };
+}
