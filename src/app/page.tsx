@@ -38,6 +38,16 @@ type Professor = {
   location?: string;
   email?: string;
   url?: string;
+  // Inline email generation
+  generating?: boolean;
+  generatedEmail?: {
+    templateId: string;
+    subject: string;
+    body: string;
+    professorEmail?: string;
+    status: "pending" | "sent" | "declined";
+    sending?: boolean;
+  };
 };
 
 const ACCEPTED_FILES = ["application/pdf"];
@@ -542,9 +552,147 @@ function LandingFlowContent() {
     });
   }, [toast]);
 
+  const handleUpdateInlineEmail = useCallback((profName: string, updates: Partial<typeof Professor.prototype.generatedEmail>) => {
+    setProfessors((prev) =>
+      prev.map((p) =>
+        p.name === profName && p.generatedEmail
+          ? { ...p, generatedEmail: { ...p.generatedEmail, ...updates } }
+          : p
+      )
+    );
+  }, []);
+
+  const handleSendInlineEmail = useCallback(
+    async (prof: Professor) => {
+      if (!user || !prof.generatedEmail) return;
+
+      const email = prof.generatedEmail;
+
+      // Validate recipient email
+      if (!email.professorEmail || !email.professorEmail.includes("@")) {
+        toast({
+          title: "Invalid email address",
+          description: "Please enter a valid recipient email address.",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      try {
+        handleUpdateInlineEmail(prof.name, { sending: true });
+
+        // Update the run with the latest email data
+        const updateResponse = await fetch(`/api/runs/${email.templateId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: user.uid,
+            subject: email.subject,
+            body: email.body,
+            emailTemplate: email.body,
+            professorEmail: email.professorEmail,
+            professorName: prof.name,
+            professorTitle: prof.title,
+            professorResearch: prof.research
+          })
+        });
+
+        if (!updateResponse.ok) {
+          const errorData = await updateResponse.json().catch(() => ({}));
+          throw new Error(errorData.details || errorData.error || "Failed to update email");
+        }
+
+        // Approve the run
+        const approveResponse = await fetch(`/api/runs/${email.templateId}/approve`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.uid })
+        });
+
+        if (!approveResponse.ok) {
+          const errorData = await approveResponse.json().catch(() => ({}));
+          throw new Error(errorData.details || errorData.error || "Failed to approve email");
+        }
+
+        // Send via Gmail API
+        const sendResponse = await fetch(`/api/runs/${email.templateId}/send`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.uid })
+        });
+
+        if (!sendResponse.ok) {
+          const errorData = await sendResponse.json().catch(() => ({}));
+          
+          if (errorData.needsAuth) {
+            toast({
+              title: "Gmail connection required",
+              description: "Please connect your Gmail account to send emails.",
+              variant: "destructive"
+            });
+            return;
+          }
+          
+          throw new Error(errorData.details || errorData.error || "Failed to send email");
+        }
+
+        handleUpdateInlineEmail(prof.name, { status: "sent", sending: false });
+        toast({
+          title: "Email sent successfully",
+          description: `Message sent to ${email.professorEmail} via Gmail.`
+        });
+      } catch (error) {
+        console.error("Failed to send email", error);
+        handleUpdateInlineEmail(prof.name, { sending: false });
+        toast({
+          title: "Sending failed",
+          description: error instanceof Error ? error.message : "We couldn't send that email.",
+          variant: "destructive"
+        });
+      }
+    },
+    [user, handleUpdateInlineEmail, toast]
+  );
+
+  const handleDeclineInlineEmail = useCallback(
+    async (prof: Professor) => {
+      if (!user || !prof.generatedEmail) return;
+
+      try {
+        await fetch(`/api/templates?userId=${user.uid}&runId=${prof.generatedEmail.templateId}`, {
+          method: "DELETE"
+        });
+        
+        // Remove the generated email from the professor
+        setProfessors((prev) =>
+          prev.map((p) => (p.name === prof.name ? { ...p, generatedEmail: undefined } : p))
+        );
+
+        toast({
+          title: "Draft removed",
+          description: "Generate a new email if you change your mind."
+        });
+      } catch (error) {
+        console.error("Failed to decline draft", error);
+        toast({
+          title: "Unable to decline",
+          description: "We couldn't remove this draft. Try again.",
+          variant: "destructive"
+        });
+      }
+    },
+    [user, toast]
+  );
+
   const handleGenerateEmailForProfessor = useCallback(
     async (prof: Professor) => {
       if (!user || !resumeText) return;
+      
+      // Set generating state for this professor
+      setProfessors((prev) =>
+        prev.map((p) => (p.name === prof.name ? { ...p, generating: true } : p))
+      );
+      
       try {
         const resp = await fetch("/api/email/generate", {
           method: "POST",
@@ -589,29 +737,36 @@ function LandingFlowContent() {
         const saveData = await saveResponse.json();
         const templateId = saveData.templateId;
 
-        setGeneratedEmails((prev) => [
-          ...prev,
-          {
-            templateId,
-            subject: email.subject,
-            body: email.body,
-            professorName: email.professorName || prof.name,
-            professorTitle: email.professorTitle || prof.title,
-            professorResearch: email.professorResearch || prof.research,
-            professorEmail: email.professorEmail || prof.email,
-            professorUrl: email.professorUrl || prof.url,
-            status: "pending"
-          }
-        ]);
+        // Store email inline with professor instead of in separate array
+        setProfessors((prev) =>
+          prev.map((p) =>
+            p.name === prof.name
+              ? {
+                  ...p,
+                  generating: false,
+                  generatedEmail: {
+                    templateId,
+                    subject: email.subject,
+                    body: email.body,
+                    professorEmail: email.professorEmail || prof.email || "",
+                    status: "pending"
+                  }
+                }
+              : p
+          )
+        );
 
         toast({
           title: "Draft ready",
-          description: `Created a draft for ${prof.name}. Review and send below.`
+          description: `Email generated for ${prof.name}. Review and edit inline.`
         });
       } catch (error) {
         console.error("Generate per-prof email failed", error);
+        setProfessors((prev) =>
+          prev.map((p) => (p.name === prof.name ? { ...p, generating: false } : p))
+        );
         toast({
-          title: "Couldn’t create email",
+          title: "Couldn't create email",
           description: error instanceof Error ? error.message : "Try again.",
           variant: "destructive"
         });
@@ -1046,17 +1201,87 @@ function LandingFlowContent() {
                             {p.university}{p.location ? ` • ${p.location}` : ""}{p.qualifications ? ` • ${p.qualifications}` : ""}
                           </CardDescription>
                         </CardHeader>
-                        <CardContent className="text-sm text-muted-foreground">
-                          {p.research}
+                        <CardContent className="space-y-4">
+                          <div className="text-sm text-muted-foreground">
+                            {p.research}
+                          </div>
+                          
+                          {/* Show inline email editor if generated */}
+                          {p.generatedEmail && (
+                            <div className="space-y-4 pt-4 border-t border-border/50">
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-foreground">Subject</label>
+                                <Input
+                                  value={p.generatedEmail.subject}
+                                  onChange={(e) => handleUpdateInlineEmail(p.name, { subject: e.target.value })}
+                                  disabled={p.generatedEmail.status !== "pending"}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-foreground">Email body</label>
+                                <Textarea
+                                  value={p.generatedEmail.body}
+                                  rows={12}
+                                  onChange={(e) => handleUpdateInlineEmail(p.name, { body: e.target.value })}
+                                  disabled={p.generatedEmail.status !== "pending"}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-foreground">Recipient Email *</label>
+                                <Input
+                                  type="email"
+                                  value={p.generatedEmail.professorEmail || ""}
+                                  onChange={(e) => handleUpdateInlineEmail(p.name, { professorEmail: e.target.value })}
+                                  disabled={p.generatedEmail.status !== "pending"}
+                                  placeholder="recipient@example.com"
+                                />
+                              </div>
+                              {p.generatedEmail.status === "sent" && (
+                                <div className="inline-flex items-center gap-1 text-sm text-primary">
+                                  <MailCheck className="h-4 w-4" /> Email sent successfully
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </CardContent>
                         <CardFooter className="flex justify-end gap-2">
-                          <Button 
-                            variant="outline" 
-                            onClick={() => handleDeclineProfessor(p)}
-                          >
-                            Decline
-                          </Button>
-                          <Button onClick={() => handleGenerateEmailForProfessor(p)}>Generate email</Button>
+                          {!p.generatedEmail ? (
+                            <>
+                              <Button 
+                                variant="outline" 
+                                onClick={() => handleDeclineProfessor(p)}
+                                disabled={p.generating}
+                              >
+                                Decline
+                              </Button>
+                              <Button 
+                                onClick={() => handleGenerateEmailForProfessor(p)}
+                                disabled={p.generating}
+                              >
+                                {p.generating ? (
+                                  <><Loader2 className="h-4 w-4 animate-spin mr-2" />Generating...</>
+                                ) : "Generate email"}
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button 
+                                variant="ghost" 
+                                onClick={() => handleDeclineInlineEmail(p)}
+                                disabled={p.generatedEmail.status !== "pending"}
+                              >
+                                Remove draft
+                              </Button>
+                              <Button 
+                                onClick={() => handleSendInlineEmail(p)}
+                                disabled={p.generatedEmail.status !== "pending" || p.generatedEmail.sending}
+                              >
+                                {p.generatedEmail.sending ? (
+                                  <><Loader2 className="h-4 w-4 animate-spin mr-2" />Sending...</>
+                                ) : "Send email"}
+                              </Button>
+                            </>
+                          )}
                         </CardFooter>
                       </Card>
                     ))}
