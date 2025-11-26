@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createOpenAIChatCompletion, defaultOpenAIModel } from "@/lib/openai-client";
+import { canSendEmail, incrementEmailUsage } from "@/lib/email-usage";
 
 type GenerateEmailBody = {
 	userId?: string;
@@ -26,6 +27,24 @@ export async function POST(request: Request) {
 				{ error: "Missing fields", details: "resumeText and professor are required" },
 				{ status: 400 }
 			);
+		}
+
+		// Check email limit if userId is provided
+		if (body.userId) {
+			const { allowed, remaining, limit, plan } = await canSendEmail(body.userId);
+			
+			if (!allowed) {
+				return NextResponse.json(
+					{
+						error: "Email limit reached",
+						details: `You've reached your ${plan} plan limit of ${limit} emails this month. Please upgrade to continue.`,
+						limitReached: true,
+						plan,
+						limit,
+					},
+					{ status: 403 }
+				);
+			}
 		}
 
 		const p = body.professor;
@@ -81,6 +100,11 @@ Return ONLY valid JSON with these fields:
 		const parsed = JSON.parse(jsonMatch[0]);
 		if (!parsed?.subject || !parsed?.body) {
 			return NextResponse.json({ error: "Incomplete", details: "Model did not return subject/body" }, { status: 500 });
+		}
+
+		// Increment email usage after successful generation
+		if (body.userId) {
+			await incrementEmailUsage(body.userId);
 		}
 
 		return NextResponse.json({ success: true, email: parsed });

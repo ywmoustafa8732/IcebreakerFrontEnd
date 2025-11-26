@@ -108,6 +108,7 @@ function LandingFlowContent() {
   const [generatedEmails, setGeneratedEmails] = useState<GeneratedEmail[]>([]);
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const [emailUsage, setEmailUsage] = useState<{ used: number; limit: number; plan: string } | null>(null);
 
   const handleResumeUpload = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -705,6 +706,25 @@ function LandingFlowContent() {
         });
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({}));
+          
+          // Handle email limit reached
+          if (err.limitReached) {
+            toast({
+              title: "Email limit reached",
+              description: err.details || "You've reached your monthly email limit. Please upgrade to continue.",
+              variant: "destructive",
+              action: (
+                <Button
+                  size="sm"
+                  onClick={() => router.push("/pricing")}
+                >
+                  Upgrade
+                </Button>
+              ),
+            });
+            throw new Error(err.details || "Email limit reached");
+          }
+          
           throw new Error(err.details || "Failed to generate email");
         }
         const { email } = await resp.json();
@@ -760,6 +780,9 @@ function LandingFlowContent() {
           title: "Draft ready",
           description: `Email generated for ${prof.name}. Review and edit inline.`
         });
+        
+        // Refresh email usage
+        await fetchEmailUsage();
       } catch (error) {
         console.error("Generate per-prof email failed", error);
         setProfessors((prev) =>
@@ -955,6 +978,26 @@ function LandingFlowContent() {
     refreshGmailStatus();
   }, [user, resumeText, refreshGmailStatus]);
 
+  // Fetch email usage
+  const fetchEmailUsage = useCallback(async () => {
+    if (!user) return;
+    try {
+      const response = await fetch(`/api/email/usage?userId=${user.uid}`);
+      if (response.ok) {
+        const data = await response.json();
+        setEmailUsage(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch email usage:", error);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      fetchEmailUsage();
+    }
+  }, [user, fetchEmailUsage]);
+
   // Removed auto-generation - professors will only be generated when user clicks the button
 
   useEffect(() => {
@@ -987,8 +1030,29 @@ function LandingFlowContent() {
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/40">
       <div className="mx-auto w-full max-w-5xl px-6 py-16">
         <header className="mb-16 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-semibold text-primary">
-            IceBreaker Automated Outreach
+          <div className="flex items-center justify-between mb-4">
+            <div></div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-semibold text-primary">
+              IceBreaker Automated Outreach
+            </div>
+            <div className="flex items-center gap-4">
+              {user && emailUsage && (
+                <div className="text-sm text-muted-foreground">
+                  {emailUsage.remaining === -1 ? (
+                    <span className="text-primary font-medium">Unlimited emails</span>
+                  ) : (
+                    <span>
+                      {emailUsage.used}/{emailUsage.limit} emails ({emailUsage.plan})
+                    </span>
+                  )}
+                </div>
+              )}
+              {user && (
+                <Button variant="outline" size="sm" onClick={() => router.push("/pricing")}>
+                  Pricing
+                </Button>
+              )}
+            </div>
           </div>
           <h1 className="mt-6 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
             Upload, connect, and send research outreach in minutes
