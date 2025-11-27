@@ -48,7 +48,10 @@ export default function DashboardPage() {
     try {
       const auth = getFirebaseAuth();
       await firebaseSignOut(auth);
-      router.push("/intro");
+      router.push("/");
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 100);
     } catch (error) {
       console.error("Failed to sign out:", error);
     }
@@ -137,7 +140,7 @@ export default function DashboardPage() {
         {/* Additional Actions */}
         <div className="flex justify-center gap-4 pb-8">
           <Button variant="outline" asChild>
-            <Link href="/intro">
+            <Link href="/">
               Back to Home
             </Link>
           </Button>

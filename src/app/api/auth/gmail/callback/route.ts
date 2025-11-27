@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     if (error) {
       console.error("[gmail-callback] OAuth error:", error);
       return NextResponse.redirect(
-        new URL(`/drafts?error=Gmail authorization failed`, request.url)
+        new URL(`/settings?gmailError=1`, request.url)
       );
     }
 
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET) {
       console.error("[gmail-callback] Missing Gmail OAuth credentials");
       return NextResponse.redirect(
-        new URL(`/drafts?error=Gmail OAuth not configured`, request.url)
+        new URL(`/settings?gmailError=1`, request.url)
       );
     }
 
@@ -66,14 +66,14 @@ export async function GET(request: Request) {
 
     console.log("[gmail-callback] ✓ Tokens saved to Firestore");
 
-    // Redirect back to drafts page with success message
+    // Redirect back to settings page with success message
     return NextResponse.redirect(
-      new URL("/?gmailSuccess=1", request.url)
+      new URL("/settings?gmailSuccess=1", request.url)
     );
   } catch (error) {
     console.error("[gmail-callback] Error:", error);
     return NextResponse.redirect(
-      new URL("/?gmailError=1", request.url)
+      new URL("/settings?gmailError=1", request.url)
     );
   }
 }

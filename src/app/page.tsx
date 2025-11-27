@@ -2,7 +2,7 @@
 
 import { ChangeEvent, useCallback, useEffect, useMemo, useState, Suspense } from "react";
 
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 import { Upload, CheckCircle2, MailCheck, MailX, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { getFirebaseAuth, getFirebaseStorage } from "@/lib/firebase-client";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
+import { NavBar } from "@/components/core/nav-bar";
 
 type GeneratedEmail = {
   templateId: string;
@@ -108,7 +109,8 @@ function LandingFlowContent() {
   const [generatedEmails, setGeneratedEmails] = useState<GeneratedEmail[]>([]);
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [generationError, setGenerationError] = useState<string | null>(null);
-  const [emailUsage, setEmailUsage] = useState<{ used: number; limit: number; plan: string } | null>(null);
+  const [emailUsage, setEmailUsage] = useState<{ used: number; limit: number; remaining: number; plan: string } | null>(null);
+  const [professorFilter, setProfessorFilter] = useState<string>("");
 
   const handleResumeUpload = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -170,6 +172,37 @@ function LandingFlowContent() {
       toast({
         title: "Sign-in failed",
         description: "We couldn't sign you in. Please try again.",
+        variant: "destructive"
+      });
+    }
+  }, [toast]);
+
+  const handleSignOut = useCallback(async () => {
+    try {
+      const auth = getFirebaseAuth();
+      await signOut(auth);
+      // Reset all state
+      setStep(1);
+      setResumeFile(null);
+      setResumeName("");
+      setResumeText("");
+      setResumeSummary("");
+      setResumeUrl(null);
+      setResumeSaved(false);
+      setGmailConnected(false);
+      setProfessors([]);
+      setGeneratedEmails([]);
+      toast({
+        title: "Signed out",
+        description: "You have been signed out successfully."
+      });
+      // Force reload to clear all state
+      window.location.href = "/";
+    } catch (error) {
+      console.error("Sign-out failed", error);
+      toast({
+        title: "Sign-out failed",
+        description: "We couldn't sign you out. Please try again.",
         variant: "destructive"
       });
     }
@@ -289,6 +322,48 @@ function LandingFlowContent() {
     }
   }, [user, toast]);
 
+  const handleDisconnectGmail = useCallback(async () => {
+    if (!user) {
+      toast({
+        title: "Error",
+        description: "You must be signed in to disconnect Gmail.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setConnectingGmail(true);
+    try {
+      const response = await fetch("/api/auth/gmail/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.uid }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to disconnect Gmail");
+      }
+
+      setGmailConnected(false);
+      await refreshGmailStatus();
+      toast({
+        title: "Gmail disconnected",
+        description: "Your Gmail account has been disconnected successfully.",
+      });
+    } catch (error) {
+      console.error("Failed to disconnect Gmail", error);
+      toast({
+        title: "Disconnect failed",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setConnectingGmail(false);
+    }
+  }, [user, toast, refreshGmailStatus]);
+
   const generateBatchEmails = useCallback(async () => {
     if (!user || !resumeText || !resumeUrl || generatingEmails) {
       return;
@@ -374,8 +449,9 @@ function LandingFlowContent() {
               mode: "single",
               resumeText,
               userId: user.uid,
-              topic: "professors aligned with this resume",
-              excludeNames: [...excludeNames, ...excludeNormalizedNames]
+              topic: professorFilter.trim() || "professors aligned with this resume",
+              excludeNames: [...excludeNames, ...excludeNormalizedNames],
+              filterText: professorFilter.trim() || undefined
             })
           });
           if (resp.ok) {
@@ -438,8 +514,9 @@ function LandingFlowContent() {
               mode: "single",
               resumeText,
               userId: user.uid,
-              topic: broadTopic,
-              excludeNames: [...excludeNames, ...excludeNormalizedNames]
+              topic: professorFilter.trim() || broadTopic,
+              excludeNames: [...excludeNames, ...excludeNormalizedNames],
+              filterText: professorFilter.trim() || undefined
             })
           });
           if (resp.ok) {
@@ -553,7 +630,7 @@ function LandingFlowContent() {
     });
   }, [toast]);
 
-  const handleUpdateInlineEmail = useCallback((profName: string, updates: Partial<typeof Professor.prototype.generatedEmail>) => {
+  const handleUpdateInlineEmail = useCallback((profName: string, updates: Partial<NonNullable<Professor['generatedEmail']>>) => {
     setProfessors((prev) =>
       prev.map((p) =>
         p.name === profName && p.generatedEmail
@@ -1028,31 +1105,31 @@ function LandingFlowContent() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/40">
+      <NavBar />
       <div className="mx-auto w-full max-w-5xl px-6 py-16">
         <header className="mb-16 text-center">
-          <div className="flex items-center justify-between mb-4">
-            <div></div>
+          <div className="relative flex items-center justify-center mb-4">
             <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-semibold text-primary">
               IceBreaker Automated Outreach
             </div>
-            <div className="flex items-center gap-4">
-              {user && emailUsage && (
-                <div className="text-sm text-muted-foreground">
-                  {emailUsage.remaining === -1 ? (
-                    <span className="text-primary font-medium">Unlimited emails</span>
-                  ) : (
-                    <span>
-                      {emailUsage.used}/{emailUsage.limit} emails ({emailUsage.plan})
-                    </span>
-                  )}
-                </div>
-              )}
-              {user && (
+            {user && (
+              <div className="absolute right-0 flex items-center gap-4">
+                {emailUsage && (
+                  <div className="text-sm text-muted-foreground">
+                    {emailUsage.remaining === -1 ? (
+                      <span className="text-primary font-medium">Unlimited emails</span>
+                    ) : (
+                      <span>
+                        {emailUsage.used}/{emailUsage.limit} emails ({emailUsage.plan})
+                      </span>
+                    )}
+                  </div>
+                )}
                 <Button variant="outline" size="sm" onClick={() => router.push("/pricing")}>
                   Pricing
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
           <h1 className="mt-6 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
             Upload, connect, and send research outreach in minutes
@@ -1081,9 +1158,20 @@ function LandingFlowContent() {
               <p className="text-sm text-muted-foreground">
                 Sign in so we can store your resume and keep track of outreach drafts tied to your account.
               </p>
-              <Button size="lg" disabled={userLoading || !!user} onClick={handleGoogleSignIn}>
-                {user ? "Signed in" : userLoading ? "Checking…" : "Sign in with Google"}
-              </Button>
+              {user ? (
+                <div className="flex gap-3">
+                  <Button size="lg" variant="outline" disabled={true} className="flex-1">
+                    Signed in
+                  </Button>
+                  <Button size="lg" variant="destructive" onClick={handleSignOut}>
+                    Sign out
+                  </Button>
+                </div>
+              ) : (
+                <Button size="lg" disabled={userLoading} onClick={handleGoogleSignIn} className="w-full">
+                  {userLoading ? "Checking…" : "Sign in with Google"}
+                </Button>
+              )}
               {uploadingResume && (
                 <div className="flex items-center gap-2 text-sm text-primary">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1186,16 +1274,58 @@ function LandingFlowContent() {
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Connect the Gmail account you want to send outreach emails from. You can disconnect anytime from Google settings.
+                Connect the Gmail account you want to send outreach emails from. You can disconnect anytime.
               </p>
-              <Button
-                size="lg"
-                variant={gmailConnected ? "outline" : "default"}
-                onClick={handleConnectGmail}
-                disabled={checkingGmail || gmailConnected || connectingGmail}
-              >
-                {connectingGmail ? "Opening Google…" : gmailConnected ? "Gmail connected" : "Connect Gmail"}
-              </Button>
+              <div className="flex gap-3">
+                {gmailConnected ? (
+                  <>
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      disabled={true}
+                      className="flex-1"
+                    >
+                      <MailCheck className="h-4 w-4 mr-2" />
+                      Gmail connected
+                    </Button>
+                    <Button
+                      size="lg"
+                      variant="destructive"
+                      onClick={handleDisconnectGmail}
+                      disabled={connectingGmail || checkingGmail}
+                    >
+                      {connectingGmail ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Disconnecting...
+                        </>
+                      ) : (
+                        <>
+                          <MailX className="h-4 w-4 mr-2" />
+                          Disconnect
+                        </>
+                      )}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="lg"
+                    variant="default"
+                    onClick={handleConnectGmail}
+                    disabled={checkingGmail || connectingGmail}
+                    className="w-full"
+                  >
+                    {connectingGmail ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Opening Google…
+                      </>
+                    ) : (
+                      "Connect Gmail"
+                    )}
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
 
@@ -1214,17 +1344,38 @@ function LandingFlowContent() {
             </CardHeader>
             <CardContent className="space-y-6">
               {!professors.length && !generatingEmails && !generationError && (
-                <div className="rounded-lg border border-primary/20 bg-primary/5 p-6 text-center">
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Click the button below to find professors aligned with your resume.
-                  </p>
-                  <Button
-                    onClick={() => generateBatchEmails()}
-                    disabled={!resumeText || !user || generatingEmails}
-                    size="lg"
-                  >
-                    Generate Professors
-                  </Button>
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-6 space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground">
+                      Filter Professors (Optional)
+                    </label>
+                    <Input
+                      type="text"
+                      placeholder='e.g., "JP Morgan bankers", "UMD professors", "MIT computer science faculty"'
+                      value={professorFilter}
+                      onChange={(e) => setProfessorFilter(e.target.value)}
+                      className="w-full"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Specify the type of professors or professionals you want to email. Leave empty to find professors aligned with your resume.
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <Button
+                      onClick={() => generateBatchEmails()}
+                      disabled={!resumeText || !user || generatingEmails}
+                      size="lg"
+                    >
+                      {generatingEmails ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          Generating...
+                        </>
+                      ) : (
+                        "Generate Professors"
+                      )}
+                    </Button>
+                  </div>
                 </div>
               )}
 

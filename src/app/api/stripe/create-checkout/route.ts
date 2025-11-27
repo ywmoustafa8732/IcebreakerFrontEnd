@@ -4,6 +4,13 @@ import { adminDb } from "@/lib/firebase-admin";
 
 export async function POST(request: Request) {
   try {
+    if (!stripe) {
+      return NextResponse.json(
+        { error: "Stripe is not configured. Please set STRIPE_SECRET_KEY in environment variables." },
+        { status: 500 }
+      );
+    }
+
     const body = await request.json();
     const { userId, priceId, planName } = body;
 
@@ -20,14 +27,14 @@ export async function POST(request: Request) {
     const userEmail = userData?.email || null;
 
     // Create or retrieve Stripe customer
-    let customerId: string | null = null;
+    let customerId: string;
     
     if (userData?.stripeCustomerId) {
       customerId = userData.stripeCustomerId;
     } else {
       // Create new Stripe customer
       const customer = await stripe.customers.create({
-        email: userEmail,
+        email: userEmail || undefined,
         metadata: {
           userId,
         },

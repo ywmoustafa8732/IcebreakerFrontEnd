@@ -5,10 +5,14 @@ import { useEffect, useState } from "react";
 import { signOut } from "firebase/auth";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
 import { doc, getDoc } from "firebase/firestore";
+import { Moon, Sun } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,9 +28,16 @@ import { useFirebaseUser } from "@/providers/firebase-user-provider";
 export function NavBar() {
   const { user } = useFirebaseUser();
   const router = useRouter();
+  const { theme, setTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
   const [profilePicUrl, setProfilePicUrl] = useState<string | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  // Handle theme mounting
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Load profile picture from Firestore
   useEffect(() => {
@@ -81,11 +92,14 @@ export function NavBar() {
   };
 
   const handleSignOut = async () => {
+    if (signingOut) return; // Prevent double-clicks
+    
     setSigningOut(true);
     try {
       const auth = getFirebaseAuth();
       await signOut(auth);
-      router.replace("/intro");
+      // Force a hard reload to clear all state
+      window.location.href = "/";
     } catch (error) {
       console.error("Sign-out failed:", error);
       setSigningOut(false);
@@ -97,47 +111,61 @@ export function NavBar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/80 backdrop-blur-lg">
-      <div className="container flex h-16 items-center justify-between">
-        <Link href="/intro" className="text-lg font-semibold text-primary hover:text-primary/80 transition-colors">
+      <div className="container flex h-16 items-center justify-center relative">
+        <Link href="/" className="text-lg font-semibold text-primary hover:text-primary/80 transition-colors">
           IceBreaker
         </Link>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="rounded-full hover:bg-primary/10">
-              <Avatar className="h-9 w-9 ring-2 ring-primary/20">
-                {profilePicUrl && <AvatarImage src={profilePicUrl} alt="Profile" />}
-                <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>
-              {displayName}
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link href="/drafts">Drafts</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/settings">Settings</Link>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <button 
-                type="button" 
-                className="w-full text-left"
-                onClick={handleSignOut}
-                disabled={signingOut}
-              >
-                {signingOut ? "Signing out..." : "Sign out"}
-              </button>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="absolute right-0 flex items-center gap-3">
+          {mounted && (
+            <div className="flex items-center gap-2">
+              <Sun className="h-4 w-4 text-muted-foreground" />
+              <Switch
+                checked={theme === "dark"}
+                onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
+                aria-label="Toggle theme"
+              />
+              <Moon className="h-4 w-4 text-muted-foreground" />
+            </div>
+          )}
+          {user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="rounded-full hover:bg-primary/10">
+                  <Avatar className="h-9 w-9 ring-2 ring-primary/20">
+                    {profilePicUrl ? (
+                      <AvatarImage src={profilePicUrl} alt="Profile" />
+                    ) : null}
+                    <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
+                      {initials}
+                    </AvatarFallback>
+                  </Avatar>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel>
+                  {displayName}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem asChild>
+                    <Link href="/drafts">Drafts</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings">Settings</Link>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  className="cursor-pointer"
+                >
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
       </div>
     </header>
   );

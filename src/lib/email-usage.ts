@@ -22,8 +22,8 @@ export interface UserSubscription {
  * Get user's current subscription and email usage
  */
 export async function getUserSubscription(userId: string): Promise<{
-  subscription: UserSubscription | null;
-  emailUsage: EmailUsage | null;
+  subscription: UserSubscription;
+  emailUsage: EmailUsage;
 }> {
   try {
     const userDoc = await adminDb.collection("users").doc(userId).get();

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getUserSubscription } from "@/lib/email-usage";
 import { EMAIL_LIMITS } from "@/lib/stripe";
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);

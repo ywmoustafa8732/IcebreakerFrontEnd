@@ -6,6 +6,13 @@ import Stripe from "stripe";
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
 export async function POST(request: Request) {
+  if (!stripe) {
+    return NextResponse.json(
+      { error: "Stripe is not configured. Please set STRIPE_SECRET_KEY in environment variables." },
+      { status: 500 }
+    );
+  }
+
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
 
@@ -42,7 +49,7 @@ export async function POST(request: Request) {
 
         // Get subscription details
         const subscriptionId = session.subscription as string;
-        const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+        const subscription = (await stripe.subscriptions.retrieve(subscriptionId)) as any;
         const priceId = subscription.items.data[0]?.price.id;
 
         // Determine plan type
@@ -59,12 +66,12 @@ export async function POST(request: Request) {
               priceId,
               subscriptionId,
               customerId: subscription.customer as string,
-              currentPeriodStart: new Date(subscription.current_period_start * 1000).toISOString(),
-              currentPeriodEnd: new Date(subscription.current_period_end * 1000).toISOString(),
+              currentPeriodStart: new Date((subscription.current_period_start || subscription.currentPeriodStart) * 1000).toISOString(),
+              currentPeriodEnd: new Date((subscription.current_period_end || subscription.currentPeriodEnd) * 1000).toISOString(),
             },
             emailUsage: {
               count: 0,
-              resetDate: new Date(subscription.current_period_end * 1000).toISOString(),
+              resetDate: new Date((subscription.current_period_end || subscription.currentPeriodEnd) * 1000).toISOString(),
             },
           },
           { merge: true }
@@ -75,7 +82,7 @@ export async function POST(request: Request) {
       }
 
       case "customer.subscription.updated": {
-        const subscription = event.data.object as Stripe.Subscription;
+        const subscription = event.data.object as any;
         const customerId = subscription.customer as string;
 
         // Find user by customer ID
@@ -105,8 +112,8 @@ export async function POST(request: Request) {
               priceId,
               subscriptionId: subscription.id,
               customerId,
-              currentPeriodStart: new Date(subscription.current_period_start * 1000).toISOString(),
-              currentPeriodEnd: new Date(subscription.current_period_end * 1000).toISOString(),
+              currentPeriodStart: new Date((subscription.current_period_start || subscription.currentPeriodStart) * 1000).toISOString(),
+              currentPeriodEnd: new Date((subscription.current_period_end || subscription.currentPeriodEnd) * 1000).toISOString(),
             },
           },
           { merge: true }

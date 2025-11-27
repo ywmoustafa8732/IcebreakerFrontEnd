@@ -9,6 +9,7 @@ type AnalyzeResumeBody = {
   mode?: "single" | "batch";
   generateEmails?: boolean;
 	excludeNames?: string[];
+  filterText?: string;
 };
 
 type ResumeInfo = {
@@ -161,13 +162,14 @@ ${body.resumeText}`;
       .join("\n");
 
     const topicContext = body.topic ? `\n\nTARGET TOPIC/FOCUS: ${body.topic}` : '';
+    const filterContext = body.filterText ? `\n\nUSER FILTER REQUEST: The user specifically wants to email: "${body.filterText}". Focus your search on finding professors/professionals that match this description. For example, if the user says "JP Morgan bankers", find professionals at JP Morgan. If they say "UMD professors", find professors at University of Maryland.` : '';
     
     const isBatch = body.mode === "batch";
 
     const baseFindProfessorPrompt = `Based on these research keywords and interests from a student's resume, ${isBatch ? "identify TEN" : "identify ONE"} real professor${isBatch ? "s" : ""}/researcher${isBatch ? "s" : ""} who ${isBatch ? "would each" : "would"} be a good match for outreach.
 
 STUDENT'S KEYWORDS/INTERESTS:
-${userInfo.keywords.join(", ")}${topicContext}
+${userInfo.keywords.join(", ")}${topicContext}${filterContext}
 
 TASK:
 Find ${isBatch ? "ten" : "one"} real professor${isBatch ? "s" : ""} whose work aligns with these keywords. You should identify ${isBatch ? "for each" : ""}:

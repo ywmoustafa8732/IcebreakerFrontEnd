@@ -4,6 +4,13 @@ import { adminDb } from "@/lib/firebase-admin";
 
 export async function POST(request: Request) {
   try {
+    if (!stripe) {
+      return NextResponse.json(
+        { error: "Stripe is not configured. Please set STRIPE_SECRET_KEY in environment variables." },
+        { status: 500 }
+      );
+    }
+
     const body = await request.json();
     const { userId } = body;
 
