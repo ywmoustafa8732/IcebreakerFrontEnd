@@ -110,7 +110,6 @@ function LandingFlowContent() {
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [emailUsage, setEmailUsage] = useState<{ used: number; limit: number; remaining: number; plan: string } | null>(null);
-  const [professorFilter, setProfessorFilter] = useState<string>("");
 
   const handleResumeUpload = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -535,9 +534,8 @@ function LandingFlowContent() {
               mode: "single",
               resumeText,
               userId: user.uid,
-              topic: professorFilter.trim() || "professors aligned with this resume",
-              excludeNames: [...excludeNames, ...excludeNormalizedNames],
-              filterText: professorFilter.trim() || undefined
+              topic: "professors aligned with this resume",
+              excludeNames: [...excludeNames, ...excludeNormalizedNames]
             })
           });
           if (resp.ok) {
@@ -600,9 +598,8 @@ function LandingFlowContent() {
               mode: "single",
               resumeText,
               userId: user.uid,
-              topic: professorFilter.trim() || broadTopic,
-              excludeNames: [...excludeNames, ...excludeNormalizedNames],
-              filterText: professorFilter.trim() || undefined
+              topic: broadTopic,
+              excludeNames: [...excludeNames, ...excludeNormalizedNames]
             })
           });
           if (resp.ok) {
@@ -1453,21 +1450,6 @@ function LandingFlowContent() {
             <CardContent className="space-y-6">
               {!professors.length && !generatingEmails && !generationError && (
                 <div className="rounded-lg border border-primary/20 bg-primary/5 p-6 space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-foreground">
-                      Filter Professors (Optional)
-                    </label>
-                    <Input
-                      type="text"
-                      placeholder='e.g., "JP Morgan bankers", "UMD professors", "MIT computer science faculty"'
-                      value={professorFilter}
-                      onChange={(e) => setProfessorFilter(e.target.value)}
-                      className="w-full"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Specify the type of professors or professionals you want to email. Leave empty to find professors aligned with your resume.
-                    </p>
-                  </div>
                   <div className="text-center">
                     <Button
                       onClick={() => generateBatchEmails()}
