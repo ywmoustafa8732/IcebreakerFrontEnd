@@ -320,33 +320,34 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
     setExtracting(false);
     setAnalyzingWithAI(false);
 
-    // Extract text FIRST (doesn't require Storage)
-    setExtracting(true);
-    let text = "";
     try {
-      console.log("[ResumeUploader] Extracting text from PDF...");
-      text = await extractTextFromPDF(file);
-      setExtractedText(text);
-      console.log("[ResumeUploader] ✓ Extracted text, length:", text.length);
-    } catch (extractError) {
-      console.error("[ResumeUploader] Failed to extract text from PDF", extractError);
-      toast({
-        title: "Extraction failed",
-        description: "Could not extract text from PDF. Please try a different file.",
-        variant: "destructive"
-      });
-      setExtracting(false);
-      setUploading(false);
-      return;
-    } finally {
-      setExtracting(false);
-    }
+      // Extract text FIRST (doesn't require Storage)
+      setExtracting(true);
+      let text = "";
+      try {
+        console.log("[ResumeUploader] Extracting text from PDF...");
+        text = await extractTextFromPDF(file);
+        setExtractedText(text);
+        console.log("[ResumeUploader] ✓ Extracted text, length:", text.length);
+      } catch (extractError) {
+        console.error("[ResumeUploader] Failed to extract text from PDF", extractError);
+        toast({
+          title: "Extraction failed",
+          description: "Could not extract text from PDF. Please try a different file.",
+          variant: "destructive"
+        });
+        setExtracting(false);
+        setUploading(false);
+        return;
+      } finally {
+        setExtracting(false);
+      }
 
-    // Try to upload to Storage (non-blocking - we can save without it)
-    let url = "";
-    let storageUploadSucceeded = false;
-    
-    try {
+      // Try to upload to Storage (non-blocking - we can save without it)
+      let url = "";
+      let storageUploadSucceeded = false;
+      
+      try {
       console.log("[ResumeUploader] Attempting Storage upload for user:", user.uid, "file:", file.name);
       console.log("[ResumeUploader] User authenticated:", !!user, "UID:", user.uid);
       
@@ -399,11 +400,11 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
       // Don't show error to user - we can still save the resume text
     }
 
-    // Step 2: Save resume to Firestore (this is the critical step)
-    toast({ 
-      title: storageUploadSucceeded ? "Resume uploaded!" : "Saving resume...", 
-      description: "Saving your resume..."
-    });
+      // Step 2: Save resume to Firestore (this is the critical step)
+      toast({ 
+        title: storageUploadSucceeded ? "Resume uploaded!" : "Saving resume...", 
+        description: "Saving your resume..."
+      });
 
       // Step 2: Save resume to Firestore (this deletes old resumes and saves new one)
       try {
