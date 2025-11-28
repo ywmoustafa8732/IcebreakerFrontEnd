@@ -182,17 +182,31 @@ ${body.resumeText}`;
       .join("\n");
 
     const topicContext = body.topic ? `\n\nTARGET TOPIC/FOCUS: ${body.topic}` : '';
-    const filterContext = body.filterText ? `\n\nUSER FILTER REQUEST: The user specifically wants to email: "${body.filterText}". Focus your search on finding professors/professionals that match this description. For example, if the user says "JP Morgan bankers", find professionals at JP Morgan. If they say "UMD professors", find professors at University of Maryland.` : '';
+    
+    // Enhanced filter context that emphasizes matching the filter AND being closest to resume
+    const filterContext = body.filterText ? `\n\n🎯 CRITICAL FILTER REQUIREMENT: The user specifically wants to email: "${body.filterText}". 
+    
+PRIORITY RULES:
+1. FIRST: Find professors/professionals that match the filter description (e.g., if filter is "UMD professors", find professors at University of Maryland; if "JP Morgan bankers", find professionals at JP Morgan)
+2. SECOND: Among those matching the filter, prioritize professors whose research/work is CLOSEST to the student's resume keywords and interests
+3. The filter is MANDATORY - only return professors/professionals that match the filter description
+4. If the filter specifies an institution (like "UMD professors"), ALL professors must be from that institution
+5. If the filter specifies a type (like "bankers"), ALL results must be that type
+
+Examples:
+- Filter: "UMD professors" → Find University of Maryland professors whose research aligns with the resume keywords
+- Filter: "JP Morgan bankers" → Find JP Morgan professionals whose work aligns with the resume keywords
+- Filter: "MIT computer science faculty" → Find MIT CS faculty whose research aligns with the resume keywords` : '';
     
     const isBatch = body.mode === "batch";
 
     const baseFindProfessorPrompt = `Based on these research keywords and interests from a student's resume, ${isBatch ? "identify TEN" : "identify ONE"} real professor${isBatch ? "s" : ""}/researcher${isBatch ? "s" : ""} who ${isBatch ? "would each" : "would"} be a good match for outreach.
 
-STUDENT'S KEYWORDS/INTERESTS:
+STUDENT'S KEYWORDS/INTERESTS FROM RESUME:
 ${userInfo.keywords.join(", ")}${topicContext}${filterContext}
 
 TASK:
-Find ${isBatch ? "ten" : "one"} real professor${isBatch ? "s" : ""} whose work aligns with these keywords. You should identify ${isBatch ? "for each" : ""}:
+Find ${isBatch ? "ten" : "one"} real professor${isBatch ? "s" : ""} ${body.filterText ? `that match the filter requirement above AND ` : ""}whose work aligns with these keywords. You should identify ${isBatch ? "for each" : ""}:
 1. Full name (First Last)
 2. Current title (e.g., "Professor of Computer Science, MIT" or "Associate Professor, Stanford University")
 3. Their research focus (what they work on)

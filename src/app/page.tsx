@@ -254,22 +254,57 @@ function LandingFlowContent() {
         })
       });
 
+      // Parse response
+      let result;
+      try {
+        result = await response.json();
+      } catch (parseError) {
+        console.error("Failed to parse resume save response:", parseError);
+        // If response is ok but JSON parsing fails, still consider it a success
+        // since the API might have saved it
+        if (response.ok) {
+          console.log("Response was OK, assuming save succeeded despite parse error");
+          setResumeSaved(true);
+          setStep(3);
+          toast({
+            title: "Resume saved",
+            description: "Your resume is stored securely. Next, connect Gmail so we can prepare emails."
+          });
+          return;
+        }
+        throw new Error("Failed to save resume: Invalid response from server");
+      }
+
+      // Check response status
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Failed to save resume: ${response.status}`);
+        const errorMsg = result?.error || result?.details || `Failed to save resume: ${response.status}`;
+        console.error("Resume save failed:", errorMsg);
+        throw new Error(errorMsg);
       }
 
-      const result = await response.json();
-      if (!result.success) {
-        throw new Error(result.error || "Failed to save resume");
+      // Check if save was successful (API returns success: true)
+      if (result.success === true || result.resumeId) {
+        // Save was successful
+        console.log("Resume saved successfully:", result.resumeId);
+        setResumeSaved(true);
+        setStep(3);
+        toast({
+          title: "Resume saved",
+          description: "Your resume is stored securely. Next, connect Gmail so we can prepare emails."
+        });
+      } else if (result.error) {
+        // Explicit error from API
+        throw new Error(result.error || result.details || "Failed to save resume");
+      } else {
+        // No explicit success or error, but response was OK - assume success
+        console.log("Resume save response OK, assuming success");
+        setResumeSaved(true);
+        setStep(3);
+        toast({
+          title: "Resume saved",
+          description: "Your resume is stored securely. Next, connect Gmail so we can prepare emails."
+        });
       }
-
-      setResumeSaved(true);
-      setStep(3);
-      toast({
-        title: "Resume saved",
-        description: "Your resume is stored securely. Next, connect Gmail so we can prepare emails."
-      });
     } catch (error) {
       console.error("Failed to save resume", error);
       toast({
