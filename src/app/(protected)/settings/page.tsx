@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTheme } from "next-themes";
 import { Moon, Sun, Monitor, CreditCard, Loader2, Mail, MailCheck, MailX } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 import { AppShell } from "@/components/core/app-shell";
 import { PageHeader } from "@/components/core/page-header";
@@ -232,6 +233,10 @@ export default function SettingsPage() {
                         <span className="text-sm font-medium">
                           {emailUsage.remaining === -1 ? (
                             <span className="text-primary">Unlimited</span>
+                          ) : emailUsage.remaining === 0 || emailUsage.used >= emailUsage.limit ? (
+                            <span className="text-destructive">
+                              Amount reached - <Link href="/pricing" className="underline hover:text-destructive/80">upgrade</Link>
+                            </span>
                           ) : (
                             `${emailUsage.used}/${emailUsage.limit} emails`
                           )}

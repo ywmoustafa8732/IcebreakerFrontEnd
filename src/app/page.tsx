@@ -1223,6 +1223,10 @@ function LandingFlowContent() {
                   <div className="text-sm text-muted-foreground">
                     {emailUsage.remaining === -1 ? (
                       <span className="text-primary font-medium">Unlimited emails</span>
+                    ) : emailUsage.remaining === 0 || emailUsage.used >= emailUsage.limit ? (
+                      <span className="text-destructive font-medium">
+                        Amount reached - <button onClick={() => router.push("/pricing")} className="underline hover:text-destructive/80">upgrade</button>
+                      </span>
                     ) : (
                       <span>
                         {emailUsage.used}/{emailUsage.limit} emails ({emailUsage.plan})
