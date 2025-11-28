@@ -343,10 +343,10 @@ export default function DraftsPage() {
               </svg>
                 <h3 className="text-lg font-semibold text-foreground mb-2">No Drafts Yet</h3>
                 <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-                  You haven't created any email drafts yet. Start by creating a new run!
+                  You haven't created any email drafts yet. Go to the home page to generate emails!
                 </p>
                 <Button asChild>
-                  <Link href="/new">Create Your First Draft</Link>
+                  <Link href="/">Go to Home Page</Link>
                 </Button>
             </CardContent>
           </Card>

@@ -124,11 +124,6 @@ export default function RunsPage() {
         <PageHeader
           title="Runs"
           description="Track outreach campaigns, approval status, and email throughput."
-          actions={
-            <Button asChild>
-              <Link href="/new">New run</Link>
-            </Button>
-          }
         />
 
         <div className="space-y-4">
@@ -235,7 +230,7 @@ export default function RunsPage() {
                               <Link href={`/runs/${template.id}`}>View Details</Link>
                             </Button>
                             <Button asChild size="sm">
-                              <Link href="/new">Create Similar</Link>
+                              <Link href="/">Go to Home</Link>
                             </Button>
                           </CardFooter>
                         </Card>

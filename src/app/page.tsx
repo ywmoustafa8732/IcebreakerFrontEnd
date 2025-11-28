@@ -132,6 +132,9 @@ function LandingFlowContent() {
         setParsingResume(true);
         setResumeFile(file);
         setResumeName(file.name);
+        // Reset resumeSaved when uploading a new file
+        setResumeSaved(false);
+        setResumeUrl(null);
         const text = await extractTextFromPdf(file);
         setResumeText(text);
         setResumeSummary(text.substring(0, 400));
@@ -240,7 +243,7 @@ function LandingFlowContent() {
       const url = await getDownloadURL(fileRef);
       setResumeUrl(url);
 
-      await fetch("/api/resumes", {
+      const response = await fetch("/api/resumes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -250,6 +253,16 @@ function LandingFlowContent() {
           fileName: resumeFile.name
         })
       });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to save resume: ${response.status}`);
+      }
+
+      const result = await response.json();
+      if (!result.success) {
+        throw new Error(result.error || "Failed to save resume");
+      }
 
       setResumeSaved(true);
       setStep(3);
@@ -367,6 +380,38 @@ function LandingFlowContent() {
   const generateBatchEmails = useCallback(async () => {
     if (!user || !resumeText || !resumeUrl || generatingEmails) {
       return;
+    }
+
+    // Check email usage limit before generating
+    try {
+      const usageResponse = await fetch(`/api/email/usage?userId=${user.uid}`);
+      if (usageResponse.ok) {
+        const usageData = await usageResponse.json();
+        const { used, limit, remaining, plan } = usageData;
+        
+        // Check if user has reached their limit
+        if (limit !== -1 && remaining <= 0) {
+          toast({
+            title: "Email limit reached",
+            description: `You've reached your ${plan} plan limit of ${limit} emails. Please upgrade to continue generating emails.`,
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        // Check if user has enough remaining for at least one email
+        if (limit !== -1 && remaining < 1) {
+          toast({
+            title: "Insufficient email credits",
+            description: `You have ${remaining} emails remaining. Please upgrade your plan to generate more emails.`,
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+    } catch (error) {
+      console.error("Failed to check email usage:", error);
+      // Continue anyway, but log the error
     }
 
     try {
@@ -765,6 +810,28 @@ function LandingFlowContent() {
   const handleGenerateEmailForProfessor = useCallback(
     async (prof: Professor) => {
       if (!user || !resumeText) return;
+      
+      // Check email usage limit before generating
+      try {
+        const usageResponse = await fetch(`/api/email/usage?userId=${user.uid}`);
+        if (usageResponse.ok) {
+          const usageData = await usageResponse.json();
+          const { used, limit, remaining, plan } = usageData;
+          
+          // Check if user has reached their limit
+          if (limit !== -1 && remaining <= 0) {
+            toast({
+              title: "Email limit reached",
+              description: `You've reached your ${plan} plan limit of ${limit} emails. Please upgrade to continue generating emails.`,
+              variant: "destructive",
+            });
+            return;
+          }
+        }
+      } catch (error) {
+        console.error("Failed to check email usage:", error);
+        // Continue anyway, but log the error
+      }
       
       // Set generating state for this professor
       setProfessors((prev) =>

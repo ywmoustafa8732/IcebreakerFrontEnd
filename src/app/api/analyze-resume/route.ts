@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createOpenAIChatCompletion, defaultOpenAIModel } from "@/lib/openai-client";
 import { adminDb } from "@/lib/firebase-admin";
+import { canSendEmail } from "@/lib/email-usage";
 
 type AnalyzeResumeBody = {
   resumeText: string;
@@ -52,6 +53,25 @@ export async function POST(request: Request) {
         error: "Empty resume text", 
         details: "The resume text cannot be empty" 
       }, { status: 400 });
+    }
+
+    // Check email limit before generating professors (if userId is provided)
+    if (body.userId) {
+      const { allowed, remaining, limit, plan } = await canSendEmail(body.userId);
+      
+      if (!allowed) {
+        return NextResponse.json(
+          {
+            error: "Email limit reached",
+            details: `You've reached your ${plan} plan limit of ${limit === -1 ? "unlimited" : limit} emails. Please upgrade to continue.`,
+            limitReached: true,
+            plan,
+            limit,
+            remaining,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     console.log("[analyze-resume] Starting GPT-5.1 based analysis");
