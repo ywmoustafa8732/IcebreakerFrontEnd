@@ -1255,7 +1255,7 @@ function LandingFlowContent() {
                   </span>
                   Sign in with Google
                 </CardTitle>
-                <CardDescription>We save your resume to your secure Firebase profile.</CardDescription>
+                <CardDescription>We save your resume to your secure profile.</CardDescription>
               </div>
               {authStepComplete && <CheckCircle2 className="h-6 w-6 text-primary" />}
             </CardHeader>
@@ -1342,7 +1342,7 @@ function LandingFlowContent() {
                     <Upload className="h-10 w-10 text-primary/80" />
                     <div>
                       <p className="text-sm text-muted-foreground">
-                        Upload a PDF resume. We'll parse it locally before saving it to Firebase.
+                        Upload a PDF resume. We'll parse it and save it securely.
                       </p>
                     </div>
                     <Input

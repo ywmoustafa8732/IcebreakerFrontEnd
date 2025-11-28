@@ -406,10 +406,6 @@ export default function SettingsPage() {
                 <span className="text-sm text-muted-foreground">Version</span>
                 <span className="text-sm font-medium">1.0.0</span>
               </div>
-              <div className="flex justify-between items-center py-2">
-                <span className="text-sm text-muted-foreground">Built with</span>
-                <span className="text-sm font-medium">Next.js, Firebase, Claude AI</span>
-              </div>
             </CardContent>
           </Card>
         </div>

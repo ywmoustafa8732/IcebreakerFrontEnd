@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
   openGraph: {
     title: "IceBreaker",
-    description: "AI-assisted academic outreach with Firebase, Google, and OpenAI.",
+    description: "AI-assisted academic outreach automation.",
     type: "website"
   }
 };
