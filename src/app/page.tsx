@@ -250,7 +250,8 @@ function LandingFlowContent() {
           userId: user.uid,
           resumeText,
           fileUrl: url,
-          fileName: resumeFile.name
+          fileName: resumeFile.name,
+          email: user.email || "" // Include user's email
         })
       });
 
@@ -282,34 +283,39 @@ function LandingFlowContent() {
         throw new Error(errorMsg);
       }
 
-      // Check if save was successful (API returns success: true)
+      // Check if save was successful (API returns success: true or resumeId)
       if (result.success === true || result.resumeId) {
-        // Save was successful
-        console.log("Resume saved successfully:", result.resumeId);
+        // Save was successful - this resume is now the most recent one
+        console.log("✓ Resume saved successfully as most recent:", result.resumeId);
         setResumeSaved(true);
         setStep(3);
         toast({
           title: "Resume saved",
-          description: "Your resume is stored securely. Next, connect Gmail so we can prepare emails."
+          description: "Your resume has been saved and will be used for all future email generation."
         });
       } else if (result.error) {
         // Explicit error from API
         throw new Error(result.error || result.details || "Failed to save resume");
       } else {
         // No explicit success or error, but response was OK - assume success
-        console.log("Resume save response OK, assuming success");
+        // This handles edge cases where API might not return explicit success flag
+        console.log("✓ Resume save response OK, assuming success");
         setResumeSaved(true);
         setStep(3);
         toast({
           title: "Resume saved",
-          description: "Your resume is stored securely. Next, connect Gmail so we can prepare emails."
+          description: "Your resume has been saved and will be used for all future email generation."
         });
       }
     } catch (error) {
-      console.error("Failed to save resume", error);
+      console.error("Failed to save resume:", error);
+      // Only show error if it's a real error, not a false positive
+      const errorMessage = error instanceof Error ? error.message : String(error);
       toast({
         title: "Upload failed",
-        description: "We couldn’t save your resume. Please try again.",
+        description: errorMessage.includes("Invalid response") 
+          ? "There was an issue saving your resume. Please try again."
+          : `We couldn't save your resume: ${errorMessage}. Please try again.`,
         variant: "destructive"
       });
     } finally {

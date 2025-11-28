@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { adminDb } from "@/lib/firebase-admin";
+import { adminDb, adminStorage } from "@/lib/firebase-admin";
 
 // Force dynamic rendering for this API route
 export const dynamic = 'force-dynamic';
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
   }
 }
 
-// Save user's resume data
+// Save user's resume data - deletes all old resumes and keeps only the new one
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -66,16 +66,60 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
+    // Get current timestamp to ensure this is the most recent resume
+    const now = new Date().toISOString();
+
+    // FIRST: Delete all old resumes for this user
+    console.log("[resumes] Deleting all old resumes for user:", userId);
+    const oldResumesSnapshot = await adminDb
+      .collection("users")
+      .doc(userId)
+      .collection("resumes")
+      .get();
+
+    const deletePromises = oldResumesSnapshot.docs.map(async (doc) => {
+      const oldResumeData = doc.data();
+      console.log("[resumes] Deleting old resume:", doc.id, "fileUrl:", oldResumeData.fileUrl);
+      
+      // Delete the old resume document
+      await doc.ref.delete();
+      
+      // Try to delete the old file from Storage if fileUrl exists
+      if (oldResumeData.fileUrl) {
+        try {
+          // Extract the file path from the download URL
+          // URL format: https://firebasestorage.googleapis.com/v0/b/BUCKET/o/path%2Fto%2Ffile
+          const urlMatch = oldResumeData.fileUrl.match(/\/o\/(.+)\?/);
+          if (urlMatch) {
+            const filePath = decodeURIComponent(urlMatch[1]);
+            const bucket = adminStorage.bucket();
+            const file = bucket.file(filePath);
+            await file.delete().catch((err) => {
+              console.log("[resumes] Could not delete old file from Storage (may not exist):", filePath, err.message);
+            });
+            console.log("[resumes] ✓ Deleted old file from Storage:", filePath);
+          }
+        } catch (storageError) {
+          console.log("[resumes] Error deleting old file from Storage (non-critical):", storageError);
+          // Don't fail the whole operation if Storage delete fails
+        }
+      }
+    });
+
+    await Promise.all(deletePromises);
+    console.log("[resumes] ✓ Deleted", oldResumesSnapshot.docs.length, "old resume(s)");
+
+    // SECOND: Save the new resume
     const resumeDoc = {
       userId,
       resumeText,
       fileUrl: fileUrl || "",
       fileName: fileName || "resume.pdf",
       name: name || "",
-      email: email || "",
+      email: email || "", // Store user's email with the resume
       analyzedData: analyzedData || {},
-      uploadedAt: new Date().toISOString(),
-      lastUsed: new Date().toISOString()
+      uploadedAt: now, // Always use current timestamp to ensure it's the most recent
+      lastUsed: now
     };
 
     const docRef = await adminDb
@@ -84,8 +128,9 @@ export async function POST(request: Request) {
       .collection("resumes")
       .add(resumeDoc);
 
-    console.log("[resumes] Saved resume for user:", userId, "doc:", docRef.id);
+    console.log("[resumes] ✓ Saved new resume for user:", userId, "email:", email || "not provided", "doc:", docRef.id, "uploadedAt:", now);
 
+    // Always return success if we got here (document was created)
     return NextResponse.json({
       success: true,
       resumeId: docRef.id,
@@ -94,7 +139,11 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[resumes] POST failed:", error);
     return NextResponse.json(
-      { error: "Failed to save resume", details: error instanceof Error ? error.message : String(error) },
+      { 
+        error: "Failed to save resume", 
+        details: error instanceof Error ? error.message : String(error),
+        success: false
+      },
       { status: 500 }
     );
   }

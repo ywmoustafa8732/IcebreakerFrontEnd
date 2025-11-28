@@ -96,11 +96,59 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
           setCachedResume(data.resume);
           setShowUploadNew(false); // Make sure to show the cached resume
           console.log("[ResumeUploader] ✓ Cached resume loaded:", data.resume.name);
+          // Automatically use the cached resume if it exists (like old version)
+          if (!cacheChecked && data.resume.resumeText) {
+            // Auto-use the cached resume after state is set
+            setTimeout(async () => {
+              if (data.resume.resumeText) {
+                setAnalyzingWithAI(true);
+                try {
+                  const analyzeResponse = await fetch("/api/analyze-resume", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ 
+                      resumeText: data.resume.resumeText,
+                      userId: user?.uid,
+                      targetGroup: targetGroup || undefined,
+                      emailPurpose: emailPurpose || undefined
+                    })
+                  });
+
+                  if (analyzeResponse.ok) {
+                    const analyzeData = (await analyzeResponse.json()) as { info?: ResumeInfo };
+                    const info = analyzeData.info ?? {};
+                    setResumeInfo(info);
+
+                    onParsed?.({
+                      url: data.resume.fileUrl,
+                      name: info.name || data.resume.name,
+                      email: info.email || data.resume.email || user?.email || "",
+                      emailDraft: info.body || info.emailTemplate,
+                      subject: info.subject,
+                      body: info.body,
+                      summary: data.resume.resumeText.substring(0, 200),
+                      professorName: info.professorName,
+                      professorTitle: info.professorTitle,
+                      professorResearch: info.professorResearch,
+                      professorEmail: info.professorEmail,
+                      professorUrl: info.professorUrl
+                    });
+
+                    setResumeUploaded(true);
+                  }
+                } catch (error) {
+                  console.error("Failed to auto-use cached resume", error);
+                } finally {
+                  setAnalyzingWithAI(false);
+                }
+              }
+            }, 1000);
+          }
           // Only show toast on initial load, not on refresh
           if (!cacheChecked) {
             toast({
               title: "Previous resume found",
-              description: "You can use your previous resume or upload a new one."
+              description: "Using your previous resume automatically."
             });
           }
         } else {
@@ -254,50 +302,166 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
       return;
     }
 
+    // Verify user is authenticated
+    if (!user.uid) {
+      toast({
+        title: "Authentication error",
+        description: "Please sign in again to upload your resume.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    // Reset all states before starting upload
+    setResumeInfo(null);
+    setResumeUploaded(false);
+    setExtractedText("");
     setUploading(true);
+    setExtracting(false);
+    setAnalyzingWithAI(false);
 
+    // Extract text FIRST (doesn't require Storage)
+    setExtracting(true);
+    let text = "";
     try {
-      const storage = getFirebaseStorage();
-      const sanitizedName = file.name.replace(/\s+/g, "-");
-      const filePath = `users/${user.uid}/resumes/${Date.now()}-${sanitizedName}`;
-      const fileRef = ref(storage, filePath);
-      const uploadTask = uploadBytesResumable(fileRef, file, {
-        contentType: file.type,
-        customMetadata: {
-          userId: user.uid,
-          originalFileName: file.name,
-          uploadedAt: new Date().toISOString()
-        }
+      console.log("[ResumeUploader] Extracting text from PDF...");
+      text = await extractTextFromPDF(file);
+      setExtractedText(text);
+      console.log("[ResumeUploader] ✓ Extracted text, length:", text.length);
+    } catch (extractError) {
+      console.error("[ResumeUploader] Failed to extract text from PDF", extractError);
+      toast({
+        title: "Extraction failed",
+        description: "Could not extract text from PDF. Please try a different file.",
+        variant: "destructive"
       });
-      await new Promise<void>((resolve, reject) => {
-        uploadTask.on(
-          "state_changed",
-          undefined,
-          (error) => reject(error),
-          () => resolve()
-        );
-      });
-      const url = await getDownloadURL(fileRef);
+      setExtracting(false);
+      setUploading(false);
+      return;
+    } finally {
+      setExtracting(false);
+    }
 
-      setResumeUploaded(true);
+    // Try to upload to Storage (non-blocking - we can save without it)
+    let url = "";
+    let storageUploadSucceeded = false;
+    
+    try {
+      console.log("[ResumeUploader] Attempting Storage upload for user:", user.uid, "file:", file.name);
+      console.log("[ResumeUploader] User authenticated:", !!user, "UID:", user.uid);
       
-      toast({ 
-        title: "Resume uploaded", 
-        description: "Extracting text from your resume..."
-      });
-
-      // Extract text from the PDF
-      setExtracting(true);
-      try {
-        const text = await extractTextFromPDF(file);
-        setExtractedText(text);
+      const storage = getFirebaseStorage();
+      if (!storage) {
+        console.warn("[ResumeUploader] Firebase Storage not initialized, skipping file upload");
+      } else {
+        const sanitizedName = file.name.replace(/\s+/g, "-");
+        const filePath = `users/${user.uid}/resumes/${Date.now()}-${sanitizedName}`;
+        console.log("[ResumeUploader] Upload path:", filePath);
         
-        toast({ 
-          title: "Text extracted", 
-          description: `Successfully extracted ${text.length} characters. Generating outreach emails...`
+        const fileRef = ref(storage, filePath);
+        const uploadTask = uploadBytesResumable(fileRef, file, {
+          contentType: file.type,
+          customMetadata: {
+            userId: user.uid,
+            originalFileName: file.name,
+            uploadedAt: new Date().toISOString()
+          }
         });
         
-        // Analyze with AI service
+        await new Promise<void>((resolve, reject) => {
+          uploadTask.on(
+            "state_changed",
+            (snapshot) => {
+              const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+              console.log(`[ResumeUploader] Upload progress: ${progress.toFixed(0)}%`);
+            },
+            (error) => {
+              console.error("[ResumeUploader] Storage upload error (non-critical):", {
+                code: error.code,
+                message: error.message
+              });
+              reject(error);
+            },
+            () => {
+              console.log("[ResumeUploader] ✓ Storage upload completed successfully");
+              resolve();
+            }
+          );
+        });
+        
+        url = await getDownloadURL(fileRef);
+        storageUploadSucceeded = true;
+        console.log("[ResumeUploader] ✓ Got download URL:", url);
+      }
+    } catch (storageError) {
+      // Storage upload failed, but we'll continue anyway
+      console.warn("[ResumeUploader] Storage upload failed (non-critical), continuing with text save:", storageError);
+      // Don't show error to user - we can still save the resume text
+    }
+
+    // Step 2: Save resume to Firestore (this is the critical step)
+    toast({ 
+      title: storageUploadSucceeded ? "Resume uploaded!" : "Saving resume...", 
+      description: "Saving your resume..."
+    });
+
+      // Step 2: Save resume to Firestore (this deletes old resumes and saves new one)
+      try {
+        console.log("[ResumeUploader] Saving resume to cache for user:", user.uid);
+        const cacheResponse = await fetch("/api/resumes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: user.uid,
+            resumeText: text || "", // Save text even if empty
+            fileUrl: url,
+            fileName: file.name,
+            name: "", // Will be filled by AI analysis if needed
+            email: user.email || "",
+            analyzedData: {}
+          })
+        });
+        
+        if (cacheResponse.ok) {
+          const cacheData = await cacheResponse.json();
+          console.log("[ResumeUploader] ✓ Resume saved successfully:", cacheData.resumeId);
+          
+          // Update cached resume state immediately
+          setCachedResume(cacheData.resume);
+          setResumeUploaded(true);
+          setShowUploadNew(false);
+          
+          // Only show storage error if save succeeded but storage failed
+          if (!storageUploadSucceeded) {
+            console.log("[ResumeUploader] Resume saved but Storage upload failed - this is OK, text is saved");
+            // Don't show error - the resume is saved successfully
+          }
+          
+          toast({
+            title: "Resume saved!",
+            description: storageUploadSucceeded 
+              ? "Your resume has been saved. Generating email template..."
+              : "Your resume text has been saved. Generating email template..."
+          });
+        } else {
+          const errorData = await cacheResponse.json();
+          console.error("[ResumeUploader] Failed to save resume:", errorData);
+          throw new Error(errorData.details || "Failed to save resume");
+        }
+      } catch (saveError) {
+        console.error("[ResumeUploader] Error saving resume:", saveError);
+        // Only show error if save failed - if storage failed but save succeeded, don't show error
+        toast({
+          title: "Save failed",
+          description: saveError instanceof Error ? saveError.message : "Failed to save resume. Please try again.",
+          variant: "destructive"
+        });
+        setUploading(false);
+        return; // Stop here if save fails
+      }
+
+      // Step 3: Analyze with AI (optional - can be done later)
+      if (text) {
         setAnalyzingWithAI(true);
         try {
           const analyzeResponse = await fetch("/api/analyze-resume", {
@@ -323,7 +487,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
 
             onParsed?.({
               url,
-              resumeUrl: url, // Explicitly set resumeUrl for attachment
+              resumeUrl: url,
               name: info.name,
               email: info.email,
               emailDraft: info.body || info.emailTemplate,
@@ -337,10 +501,9 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
               professorUrl: info.professorUrl
             });
 
-            // Save resume to cache
+            // Update the saved resume with analyzed data
             try {
-              console.log("[ResumeUploader] Caching resume for user:", user.uid);
-              const cacheResponse = await fetch("/api/resumes", {
+              await fetch("/api/resumes", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -349,62 +512,65 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                   fileUrl: url,
                   fileName: file.name,
                   name: info.name,
-                  email: info.email,
+                  email: info.email || user.email || "",
                   analyzedData: info
                 })
               });
-              
-              if (cacheResponse.ok) {
-                const cacheData = await cacheResponse.json();
-                console.log("[ResumeUploader] ✓ Resume cached successfully:", cacheData.resumeId);
-                
-                // Reload the cache to show the newly uploaded resume
-                await loadCachedResume();
-              } else {
-                const errorData = await cacheResponse.json();
-                console.error("[ResumeUploader] Failed to cache resume:", errorData);
-              }
-            } catch (cacheError) {
-              console.error("[ResumeUploader] Cache error:", cacheError);
+              // Reload cache to get updated resume
+              await loadCachedResume();
+            } catch (updateError) {
+              console.error("[ResumeUploader] Failed to update resume with analyzed data:", updateError);
+              // Non-critical - resume is already saved
             }
           } else {
             const errorData = await analyzeResponse.json();
-        console.error("AI analysis failed", analyzeResponse.status, errorData);
+            console.error("[ResumeUploader] AI analysis failed:", analyzeResponse.status, errorData);
             toast({
               title: "Analysis incomplete",
-              description: errorData.details || "Text extracted but couldn't analyze with AI.",
+              description: errorData.details || "Resume saved but couldn't analyze with AI. You can try again later.",
               variant: "destructive"
             });
           }
-        } catch (error) {
-          console.error("Failed to analyze with AI", error);
+        } catch (analyzeError) {
+          console.error("[ResumeUploader] Failed to analyze with AI", analyzeError);
           toast({
             title: "Analysis incomplete",
-            description: "Text extracted but couldn't analyze with AI.",
+            description: "Resume saved but couldn't analyze with AI. You can try again later.",
             variant: "destructive"
           });
         } finally {
-      setAnalyzingWithAI(false);
+          setAnalyzingWithAI(false);
         }
-      } catch (error) {
-        console.error("Failed to extract text from PDF", error);
-        toast({
-          title: "Extraction failed",
-          description: "Could not extract text from PDF, but the file was uploaded successfully.",
-          variant: "destructive"
-        });
-      } finally {
-        setExtracting(false);
       }
     } catch (error) {
-      console.error("Failed to upload resume", error);
-      toast({
-        title: "Upload failed",
-        description: error instanceof Error ? error.message : "Something went wrong while uploading the resume.",
-        variant: "destructive"
-      });
+      // This catch block should only be hit if something critical failed
+      // (like text extraction or Firestore save)
+      console.error("[ResumeUploader] Critical error during resume processing:", error);
+      
+      // Only show error if it's not a storage error (storage errors are handled above)
+      if (error instanceof Error && !error.message.includes("storage/")) {
+        let errorMessage = "Something went wrong while processing your resume.";
+        
+        if (error.message.includes("quota-exceeded")) {
+          errorMessage = "Storage quota exceeded. Please contact support.";
+        } else if (error.message.includes("unauthenticated")) {
+          errorMessage = "Please sign in to upload your resume.";
+        } else {
+          errorMessage = error.message || "Unknown error occurred.";
+        }
+        
+        toast({
+          title: "Error",
+          description: errorMessage,
+          variant: "destructive"
+        });
+      }
+      // If it's a storage error and we got here, it means save also failed
+      // which is already handled in the save block above
     } finally {
       setUploading(false);
+      setExtracting(false);
+      setAnalyzingWithAI(false);
     }
   };
 
@@ -506,7 +672,11 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setShowUploadNew(true)}
+                onClick={() => {
+                  setShowUploadNew(true);
+                  setResumeInfo(null); // Reset resume info so upload section shows
+                  setResumeUploaded(false); // Reset upload state
+                }}
                 className="border-yellow-500/50 text-yellow-400 hover:bg-yellow-500/10 hover:text-yellow-300"
               >
                 Upload new resume
@@ -526,7 +696,11 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
           <Button
             type="button"
             size="sm"
-            onClick={() => setShowUploadNew(true)}
+            onClick={() => {
+              setShowUploadNew(true);
+              setResumeInfo(null); // Reset resume info
+              setResumeUploaded(false); // Reset upload state
+            }}
             className="gradient-purple-yellow hover:opacity-90 text-white border-0"
           >
             Upload Resume
@@ -535,7 +709,7 @@ export function ResumeUploader({ onParsed }: ResumeUploaderProps) {
       )}
 
       {/* Upload section */}
-      {(showUploadNew || (!cachedResume && !loadingCache)) && !resumeInfo && (
+      {(showUploadNew || (!cachedResume && !loadingCache && cacheChecked)) && (
         <div className="rounded-lg border border-blue-500/30 bg-gradient-to-br from-blue-500/10 to-purple-500/10 backdrop-blur-sm p-6 space-y-3">
           <label className="block text-sm font-semibold text-blue-400 mb-2 flex items-center gap-2">
             <span className="text-lg">📎</span>

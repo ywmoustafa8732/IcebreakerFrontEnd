@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if user owns the document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Users collection - users can read/write their own user document
+    match /users/{userId} {
+      // Users can read and write their own user document
+      allow read, write: if isOwner(userId);
+      
+      // Resumes subcollection - users can read/write their own resumes
+      match /resumes/{resumeId} {
+        allow read, write: if isOwner(userId);
+      }
+      
+      // Runs subcollection - users can read/write their own runs
+      match /runs/{runId} {
+        allow read, write: if isOwner(userId);
+      }
+      
+      // Templates subcollection - users can read/write their own templates
+      match /templates/{templateId} {
+        allow read, write: if isOwner(userId);
+      }
+      
+      // Drafts subcollection - users can read/write their own drafts
+      match /drafts/{draftId} {
+        allow read, write: if isOwner(userId);
+      }
+      
+      // Approvals subcollection - users can read/write their own approvals
+      match /approvals/{approvalId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+    
+    // Deny all other access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
