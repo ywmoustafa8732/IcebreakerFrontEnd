@@ -8,11 +8,25 @@ import { Providers } from "./providers";
 
 const inter = Inter({ subsets: ["latin"] });
 
+// Helper function to ensure URL has protocol
+function getBaseUrl(): string {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  if (!appUrl) {
+    return "http://localhost:3000";
+  }
+  // If URL already has protocol, use it as-is
+  if (appUrl.startsWith("http://") || appUrl.startsWith("https://")) {
+    return appUrl;
+  }
+  // Otherwise, add https:// protocol
+  return `https://${appUrl}`;
+}
+
 export const metadata: Metadata = {
   title: "IceBreaker | Academic Outreach Automation",
   description:
     "Automate academic outreach with AI-assisted resume parsing, Gmail approvals, and rate-limited email sending.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(getBaseUrl()),
   openGraph: {
     title: "IceBreaker",
     description: "AI-assisted academic outreach automation.",
