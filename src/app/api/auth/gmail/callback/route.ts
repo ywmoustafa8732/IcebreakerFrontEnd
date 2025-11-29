@@ -7,7 +7,6 @@ export const dynamic = 'force-dynamic';
 
 const GMAIL_CLIENT_ID = process.env.GMAIL_CLIENT_ID;
 const GMAIL_CLIENT_SECRET = process.env.GMAIL_CLIENT_SECRET;
-const GMAIL_REDIRECT_URI = process.env.GMAIL_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
 
 export async function GET(request: Request) {
   try {
@@ -18,9 +17,8 @@ export async function GET(request: Request) {
 
     if (error) {
       console.error("[gmail-callback] OAuth error:", error);
-      return NextResponse.redirect(
-        new URL(`/settings?gmailError=1`, request.url)
-      );
+      const origin = new URL(request.url).origin;
+      return NextResponse.redirect(`${origin}/settings?gmailError=1`);
     }
 
     if (!code || !state) {
@@ -36,10 +34,18 @@ export async function GET(request: Request) {
 
     if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET) {
       console.error("[gmail-callback] Missing Gmail OAuth credentials");
-      return NextResponse.redirect(
-        new URL(`/settings?gmailError=1`, request.url)
-      );
+      const origin = new URL(request.url).origin;
+      return NextResponse.redirect(`${origin}/settings?gmailError=1`);
     }
+
+    // Use environment variable first, then fallback to dynamic origin
+    // NEVER use localhost as fallback - it will break in production
+    const origin = new URL(request.url).origin;
+    const GMAIL_REDIRECT_URI = process.env.GMAIL_REDIRECT_URI || process.env.GOOGLE_OAUTH_REDIRECT_URI || `${origin}/api/auth/gmail/callback`;
+
+    console.log("[gmail-callback] Using redirect URI:", GMAIL_REDIRECT_URI);
+    console.log("[gmail-callback] Request origin:", origin);
+    console.log("[gmail-callback] GMAIL_REDIRECT_URI env var:", process.env.GMAIL_REDIRECT_URI || "not set");
 
     const oauth2Client = new google.auth.OAuth2(
       GMAIL_CLIENT_ID,
@@ -67,14 +73,12 @@ export async function GET(request: Request) {
     console.log("[gmail-callback] ✓ Tokens saved to Firestore");
 
     // Redirect back to settings page with success message
-    return NextResponse.redirect(
-      new URL("/settings?gmailSuccess=1", request.url)
-    );
+    const origin = new URL(request.url).origin;
+    return NextResponse.redirect(`${origin}/settings?gmailSuccess=1`);
   } catch (error) {
     console.error("[gmail-callback] Error:", error);
-    return NextResponse.redirect(
-      new URL("/settings?gmailError=1", request.url)
-    );
+    const origin = new URL(request.url).origin;
+    return NextResponse.redirect(`${origin}/settings?gmailError=1`);
   }
 }
 

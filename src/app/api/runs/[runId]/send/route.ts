@@ -12,7 +12,7 @@ type RouteContext = {
 // Gmail OAuth2 configuration
 const GMAIL_CLIENT_ID = process.env.GMAIL_CLIENT_ID;
 const GMAIL_CLIENT_SECRET = process.env.GMAIL_CLIENT_SECRET;
-const GMAIL_REDIRECT_URI = process.env.GMAIL_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
+// GMAIL_REDIRECT_URI will be constructed dynamically from request origin
 
 export async function POST(
   request: Request,
@@ -99,6 +99,11 @@ export async function POST(
     }
 
     // Set up Gmail API client
+    // Use environment variable first, then fallback to dynamic origin
+    // NEVER use localhost as fallback - it will break in production
+    const origin = new URL(request.url).origin;
+    const GMAIL_REDIRECT_URI = process.env.GMAIL_REDIRECT_URI || process.env.GOOGLE_OAUTH_REDIRECT_URI || `${origin}/api/auth/gmail/callback`;
+
     const oauth2Client = new google.auth.OAuth2(
       GMAIL_CLIENT_ID,
       GMAIL_CLIENT_SECRET,
