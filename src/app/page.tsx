@@ -1229,23 +1229,24 @@ function LandingFlowContent() {
       <NavBar />
       <div className="mx-auto w-full max-w-5xl px-6 py-16">
         <header className="mb-16 text-center">
-          <div className="relative flex items-center justify-center mb-4">
+          {/* Badge and Usage - Stack on mobile, inline on desktop */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-4">
             <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-semibold text-primary">
               IceBreaker Automated Outreach
             </div>
             {user && (
-              <div className="absolute right-0 flex items-center gap-4">
+              <div className="flex items-center gap-3">
                 {emailUsage && (
                   <div className="text-sm text-muted-foreground">
                     {emailUsage.remaining === -1 ? (
-                      <span className="text-primary font-medium">Unlimited emails</span>
+                      <span className="text-primary font-medium">Unlimited</span>
                     ) : emailUsage.remaining === 0 || emailUsage.used >= emailUsage.limit ? (
                       <span className="text-destructive font-medium">
-                        Amount reached - <button onClick={() => router.push("/pricing")} className="underline hover:text-destructive/80">upgrade</button>
+                        Limit reached - <button onClick={() => router.push("/pricing")} className="underline hover:text-destructive/80">upgrade</button>
                       </span>
                     ) : (
                       <span>
-                        {emailUsage.used}/{emailUsage.limit} emails ({emailUsage.plan})
+                        {emailUsage.used}/{emailUsage.limit} emails
                       </span>
                     )}
                   </div>
@@ -1256,10 +1257,10 @@ function LandingFlowContent() {
               </div>
             )}
           </div>
-          <h1 className="mt-6 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="mt-6 text-balance text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight px-2">
             Upload, connect, and send research outreach in minutes
           </h1>
-          <p className="mt-4 text-lg text-muted-foreground max-w-2xl mx-auto">
+          <p className="mt-4 text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto px-2">
             We read your resume, find professors working in your areas, and draft personalized outreach emails. Review them, edit the wording, and send directly via Gmail.
           </p>
         </header>

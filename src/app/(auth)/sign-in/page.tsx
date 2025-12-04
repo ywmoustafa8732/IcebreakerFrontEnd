@@ -43,7 +43,7 @@ export default function SignInPage() {
         // User not in allowed list - sign them out
         const auth = getFirebaseAuth();
         signOut(auth);
-        setError("Access restricted to approved developers only.");
+        setError("Access restricted to approved developers and test users only.");
         setShowDevLogin(true);
         return;
       }
@@ -108,7 +108,7 @@ export default function SignInPage() {
       if (RESTRICT_TO_TEST_USERS && credential.user.email && !ALLOWED_TEST_USERS.includes(credential.user.email)) {
         // Sign them out immediately
         await signOut(auth);
-        setError(`"${credential.user.email}" is not an approved developer account.`);
+        setError(`"${credential.user.email}" is not an approved developer or test user account.`);
         setLoading(false);
         return;
       }
@@ -225,17 +225,17 @@ export default function SignInPage() {
                   onClick={() => setShowDevLogin(true)}
                   className="text-sm text-muted-foreground hover:text-primary transition-colors underline-offset-4 hover:underline"
                 >
-                  Log in if you are a developer →
+                  Log in if you are a developer or test user →
                 </button>
               </div>
             </>
           ) : (
             <>
-              {/* Developer Login Section */}
+              {/* Developer/Test User Login Section */}
               <div className="space-y-4">
                 <div className="text-center space-y-2">
                   <h2 className="text-xl font-semibold text-foreground">
-                    Developer Login
+                    Developer / Test User Login
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     Sign in with your approved Google account to access the platform.
@@ -276,7 +276,7 @@ export default function SignInPage() {
                 )}
 
                 <p className="text-xs text-muted-foreground text-center">
-                  Only approved developer accounts can access the platform during beta.
+                  Only approved developer and test user accounts can access the platform during beta.
                 </p>
               </div>
 

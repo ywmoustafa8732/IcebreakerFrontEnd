@@ -111,11 +111,12 @@ export function NavBar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/80 backdrop-blur-lg">
-      <div className="container flex h-16 items-center justify-center relative">
+      <div className="container flex h-16 items-center justify-between px-4 sm:px-6">
+        <div className="flex-1" /> {/* Spacer */}
         <Link href="/" className="text-lg font-semibold text-primary hover:text-primary/80 transition-colors">
           IceBreaker
         </Link>
-        <div className="absolute right-0 flex items-center gap-3">
+        <div className="flex-1 flex items-center justify-end gap-2 sm:gap-3">
           {mounted && (
             <div className="flex items-center gap-2">
               <Sun className="h-4 w-4 text-muted-foreground" />
