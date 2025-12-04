@@ -91,6 +91,13 @@ function LandingFlowContent() {
   const { toast } = useToast();
   const { user, loading: userLoading } = useFirebaseUser();
 
+  // Redirect to sign-in/waitlist page if not authenticated
+  useEffect(() => {
+    if (!userLoading && !user) {
+      router.replace("/sign-in");
+    }
+  }, [user, userLoading, router]);
+
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeName, setResumeName] = useState<string>("");
@@ -1207,6 +1214,15 @@ function LandingFlowContent() {
   const resumeStepComplete = useMemo(() => Boolean(resumeText), [resumeText]);
   const authStepComplete = useMemo(() => Boolean(user), [user]);
   const gmailStepComplete = useMemo(() => gmailConnected, [gmailConnected]);
+
+  // Show nothing while checking auth or redirecting
+  if (userLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/40">

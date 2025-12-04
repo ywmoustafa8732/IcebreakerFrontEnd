@@ -6,7 +6,6 @@ import { FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
 
 import { AppShell } from "@/components/core/app-shell";
 import { PageHeader } from "@/components/core/page-header";
-// DraftCard import removed - using Card component directly instead
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
