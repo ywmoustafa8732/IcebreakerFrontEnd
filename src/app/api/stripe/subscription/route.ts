@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUserSubscription } from "@/lib/email-usage";
+import { EMAIL_LIMITS } from "@/lib/stripe";
 
 export const dynamic = 'force-dynamic';
 
@@ -16,10 +17,20 @@ export async function GET(request: Request) {
     }
 
     const { subscription, emailUsage } = await getUserSubscription(userId);
+    const limit = EMAIL_LIMITS[subscription.plan];
+    const remaining = limit === Infinity ? -1 : limit - emailUsage.count;
+
+    // Transform emailUsage to match expected format
+    const formattedEmailUsage = {
+      used: emailUsage.count,
+      limit: limit === Infinity ? -1 : limit,
+      remaining,
+      plan: subscription.plan,
+    };
 
     return NextResponse.json({
       subscription,
-      emailUsage,
+      emailUsage: formattedEmailUsage,
     });
   } catch (error) {
     console.error("Error fetching subscription:", error);

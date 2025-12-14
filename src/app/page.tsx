@@ -6,6 +6,7 @@ import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 import { Upload, CheckCircle2, MailCheck, MailX, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1706,8 +1707,15 @@ function LandingFlowContent() {
           </Card>
         </div>
 
-        <footer className="mt-16 border-t border-border pt-6 text-center text-xs text-muted-foreground">
-          &copy; {new Date().getFullYear()} IceBreaker. Built exclusively for academic outreach.
+        <footer className="mt-16 border-t border-border pt-6 text-center text-xs text-muted-foreground space-y-2">
+          <div>
+            &copy; {new Date().getFullYear()} IceBreaker. Built exclusively for academic outreach.
+          </div>
+          <div>
+            <Link href="/privacy" className="hover:text-foreground underline">
+              Privacy Policy
+            </Link>
+          </div>
         </footer>
       </div>
     </div>

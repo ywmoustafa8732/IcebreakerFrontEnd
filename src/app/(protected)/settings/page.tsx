@@ -227,11 +227,11 @@ export default function SettingsPage() {
                       <span className="text-sm text-muted-foreground">Current Plan</span>
                       <span className="text-sm font-medium capitalize">{subscription?.plan || "Free"}</span>
                     </div>
-                    {emailUsage && (
+                    {emailUsage && emailUsage.used !== undefined && emailUsage.limit !== undefined && (
                       <div className="flex justify-between items-center py-2">
                         <span className="text-sm text-muted-foreground">Email Usage</span>
                         <span className="text-sm font-medium">
-                          {emailUsage.remaining === -1 ? (
+                          {emailUsage.remaining === -1 || emailUsage.limit === -1 ? (
                             <span className="text-primary">Unlimited</span>
                           ) : emailUsage.remaining === 0 || emailUsage.used >= emailUsage.limit ? (
                             <span className="text-destructive">
