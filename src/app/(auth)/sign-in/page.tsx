@@ -6,7 +6,6 @@ import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { getFirebaseAuth } from "@/lib/firebase-client";
 import { useFirebaseUser } from "@/providers/firebase-user-provider";
 
@@ -15,36 +14,58 @@ import { useFirebaseUser } from "@/providers/firebase-user-provider";
 // Add your test user emails here
 // ============================================
 const ALLOWED_TEST_USERS = [
+  // Original test users
   "y.w.moustafa123@gmail.com",
   "idave0425@gmail.com",
   "havish200730@gmail.com",
   "dailyclipped3@gmail.com",
-  // Add more test user emails here:
+  // Beta users
+  "amardikar@uchicago.edu",
+  "jasmeenkm04@gmail.com",
+  "aarnavn@stanford.edu",
+  "mutahharw@g.ucla.edu",
+  "graceannemoores@gmail.com",
+  "ayaanarslan.m@gmail.com",
+  "Padilemm001@gmail.com",
+  "jasonsebastianjr@gmail.com",
+  "ziamehta04@gmail.com",
+  "joshi.dhruvah@gmail.com",
+  "harshikbt@gmail.com",
+  "rpool@scu.edu",
+  "krishjain@ucsb.edu",
+  "osaretinigbinoba32@gmail.com",
+  "aryan.senthilk@gmail.com",
+  "sebastiancd722@gmail.com",
+  "Jpmendoza@scu.edu",
+  "mrsmartyofficial7@gmail.com",
+  "sajqamar@gmail.com",
+  "Steshasimon@berkeley.edu",
+  "aryaanushka365@gmail.com",
+  "karmuth1@gmail.com",
+  "tejusperi@gmail.com",
+  "venkatg536@gmail.com",
+  "ymoustaf@terpmail.umd.edu",
 ];
 
 // Set to false to disable test user restriction (allow everyone)
-const RESTRICT_TO_TEST_USERS = true;
+const RESTRICT_TO_TEST_USERS = false;
 
 export default function SignInPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useFirebaseUser();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showDevLogin, setShowDevLogin] = useState(false);
-  const [waitlistEmail, setWaitlistEmail] = useState("");
-  const [waitlistSubmitted, setWaitlistSubmitted] = useState(false);
-  const [waitlistLoading, setWaitlistLoading] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && user) {
       // Check if user is allowed (if restriction is enabled)
-      if (RESTRICT_TO_TEST_USERS && user.email && !ALLOWED_TEST_USERS.includes(user.email)) {
+      if (RESTRICT_TO_TEST_USERS && user.email && !ALLOWED_TEST_USERS.map(e => e.toLowerCase()).includes(user.email.toLowerCase())) {
         // User not in allowed list - sign them out
         const auth = getFirebaseAuth();
         signOut(auth);
-        setError("Access restricted to approved developers and test users only.");
-        setShowDevLogin(true);
+        setError("Access restricted to approved beta users only.");
         return;
       }
       router.replace("/");
@@ -65,36 +86,6 @@ export default function SignInPage() {
     return null; // Will redirect
   }
 
-  const handleWaitlistSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!waitlistEmail || !waitlistEmail.includes("@")) return;
-    
-    setWaitlistLoading(true);
-    setError(null);
-    
-    try {
-      const response = await fetch("/api/waitlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: waitlistEmail })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to join waitlist");
-      }
-
-      console.log("[waitlist] ✓ Added to waitlist:", waitlistEmail);
-      setWaitlistSubmitted(true);
-    } catch (err) {
-      console.error("Waitlist signup failed:", err);
-      setError("Failed to join waitlist. Please try again.");
-    } finally {
-      setWaitlistLoading(false);
-    }
-  };
-
   const handleGoogleSignIn = async () => {
     setLoading(true);
     setError(null);
@@ -104,11 +95,11 @@ export default function SignInPage() {
       provider.setCustomParameters({ prompt: "select_account" });
       const credential = await signInWithPopup(auth, provider);
 
-      // Check if the signed-in user is in the allowed list
-      if (RESTRICT_TO_TEST_USERS && credential.user.email && !ALLOWED_TEST_USERS.includes(credential.user.email)) {
+      // Check if the signed-in user is in the allowed list (case-insensitive)
+      if (RESTRICT_TO_TEST_USERS && credential.user.email && !ALLOWED_TEST_USERS.map(e => e.toLowerCase()).includes(credential.user.email.toLowerCase())) {
         // Sign them out immediately
         await signOut(auth);
-        setError(`"${credential.user.email}" is not an approved developer or test user account.`);
+        setError(`"${credential.user.email}" is not an approved beta user account.`);
         setLoading(false);
         return;
       }
@@ -117,6 +108,17 @@ export default function SignInPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken: await credential.user.getIdToken() })
+      });
+
+      // Record terms acceptance
+      await fetch("/api/auth/accept-terms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          userId: credential.user.uid,
+          email: credential.user.email,
+          acceptedAt: new Date().toISOString()
+        })
       });
 
       router.replace("/");
@@ -152,153 +154,76 @@ export default function SignInPage() {
 
         {/* Main Card */}
         <div className="rounded-2xl border border-border bg-card/80 backdrop-blur-sm p-8 shadow-2xl space-y-6">
-          
-          {!showDevLogin ? (
-            <>
-              {/* Waitlist Section */}
-              <div className="space-y-4">
-                <div className="text-center space-y-2">
-                  <h2 className="text-xl font-semibold text-foreground">
-                    Join the Waitlist
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Be the first to know when we launch. Get early access to our AI-powered email outreach platform.
-                  </p>
-                </div>
+          <div className="space-y-4">
+            <div className="text-center space-y-2">
+              <h2 className="text-xl font-semibold text-foreground">
+                Welcome Back
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Sign in with your Google account to continue.
+              </p>
+            </div>
 
-                {!waitlistSubmitted ? (
-                  <form onSubmit={handleWaitlistSubmit} className="space-y-3">
-                    <Input
-                      type="email"
-                      placeholder="Enter your email"
-                      value={waitlistEmail}
-                      onChange={(e) => setWaitlistEmail(e.target.value)}
-                      className="h-12 text-base"
-                      required
-                    />
-                    <Button 
-                      type="submit"
-                      className="w-full h-12 text-base font-semibold"
-                      disabled={waitlistLoading}
-                    >
-                      {waitlistLoading ? (
-                        <span className="flex items-center gap-2">
-                          <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                          </svg>
-                          Joining...
-                        </span>
-                      ) : (
-                        "Join Waitlist"
-                      )}
-                    </Button>
-                  </form>
-                ) : (
-                  <div className="text-center py-6 space-y-2">
-                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-500/10 text-green-500 mb-2">
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                    </div>
-                    <h3 className="font-semibold text-foreground">You're on the list!</h3>
-                    <p className="text-sm text-muted-foreground">
-                      We'll notify you at <span className="font-medium text-foreground">{waitlistEmail}</span> when we launch.
-                    </p>
-                  </div>
-                )}
+            {/* Terms Acceptance Checkbox */}
+            <label className="flex items-start gap-3 cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
+              />
+              <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors">
+                I agree to the{" "}
+                <a href="/terms" target="_blank" className="text-primary hover:underline">Terms of Service</a>
+                {" "}and{" "}
+                <a href="/privacy" target="_blank" className="text-primary hover:underline">Privacy Policy</a>
+              </span>
+            </label>
+
+            <Button 
+              className="w-full h-12 text-base" 
+              variant="outline"
+              disabled={loading || !acceptedTerms} 
+              onClick={handleGoogleSignIn}
+            >
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  Signing in...
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24">
+                    <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                    <path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                  </svg>
+                  Continue with Google
+                </span>
+              )}
+            </Button>
+
+            {error && (
+              <div className="text-sm text-destructive text-center bg-destructive/10 px-4 py-3 rounded-lg">
+                {error}
               </div>
+            )}
 
-              {/* Divider */}
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t border-border" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-2 text-muted-foreground">or</span>
-                </div>
-              </div>
-
-              {/* Developer Login Link */}
-              <div className="text-center">
-                <button
-                  onClick={() => setShowDevLogin(true)}
-                  className="text-sm text-muted-foreground hover:text-primary transition-colors underline-offset-4 hover:underline"
-                >
-                  Log in if you are a developer or test user →
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* Developer/Test User Login Section */}
-              <div className="space-y-4">
-                <div className="text-center space-y-2">
-                  <h2 className="text-xl font-semibold text-foreground">
-                    Developer / Test User Login
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Sign in with your approved Google account to access the platform.
-                  </p>
-                </div>
-
-                <Button 
-                  className="w-full h-12 text-base" 
-                  variant="outline"
-                  disabled={loading} 
-                  onClick={handleGoogleSignIn}
-                >
-                  {loading ? (
-                    <span className="flex items-center gap-2">
-                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                      </svg>
-                      Signing in...
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      <svg className="w-5 h-5" viewBox="0 0 24 24">
-                        <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                        <path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                        <path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                        <path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-                      </svg>
-                      Continue with Google
-                    </span>
-                  )}
-                </Button>
-
-                {error && (
-                  <div className="text-sm text-destructive text-center bg-destructive/10 px-4 py-3 rounded-lg">
-                    {error}
-                  </div>
-                )}
-
-                <p className="text-xs text-muted-foreground text-center">
-                  Only approved developer and test user accounts can access the platform during beta.
-                </p>
-              </div>
-
-              {/* Back to Waitlist */}
-              <div className="text-center pt-2">
-                <button
-                  onClick={() => {
-                    setShowDevLogin(false);
-                    setError(null);
-                  }}
-                  className="text-sm text-muted-foreground hover:text-primary transition-colors underline-offset-4 hover:underline"
-                >
-                  ← Back to waitlist
-                </button>
-              </div>
-            </>
-          )}
+            {!acceptedTerms && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 text-center">
+                Please accept the Terms of Service and Privacy Policy to continue.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">
-          By joining, you agree to receive updates about IceBreaker.
+          &copy; {new Date().getFullYear()} IceBreaker. All rights reserved.
         </p>
       </div>
     </div>
