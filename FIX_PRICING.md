@@ -45,3 +45,4 @@ npm run dev
 2. Verify the page compiles: `npm run build`
 3. Check if route is protected - you need to be signed in to see `/pricing`
 
+

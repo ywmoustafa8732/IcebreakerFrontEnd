@@ -27,3 +27,4 @@ echo "✅ Successfully pushed!"
 echo "🔄 Vercel should now deploy without errors"
 echo "📊 Check your Vercel dashboard for deployment status"
 
+

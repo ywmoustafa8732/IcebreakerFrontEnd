@@ -71,3 +71,4 @@ Make sure these are set in your Vercel project settings:
 - `GOOGLE_CUSTOM_SEARCH_API_KEY`
 - `GOOGLE_CUSTOM_SEARCH_ENGINE_ID`
 
+

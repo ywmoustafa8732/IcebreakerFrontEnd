@@ -80,3 +80,4 @@ After deploying the updated code, check Vercel logs. You'll see:
 
 Copy that exact URI and make sure it's in Google Cloud Console.
 
+

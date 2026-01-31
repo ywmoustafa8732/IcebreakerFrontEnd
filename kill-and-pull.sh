@@ -21,3 +21,4 @@ git pull origin main
 echo ""
 echo "✅ Done! Now run: npm run dev"
 
+

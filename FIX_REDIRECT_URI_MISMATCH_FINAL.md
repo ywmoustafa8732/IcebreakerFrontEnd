@@ -44,3 +44,4 @@ After saving, try connecting Gmail again. The error should be gone because:
 - Google Cloud Console will have: `/api/auth/gmail/callback`
 - They will match! ✅
 
+

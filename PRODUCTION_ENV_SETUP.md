@@ -46,3 +46,4 @@ Make sure to add this redirect URI to your Google Cloud Console OAuth credential
 1. **Vercel**: Redeploy your application after setting environment variables
 2. **Local**: Restart your dev server (`npm run dev`)
 
+

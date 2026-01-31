@@ -105,3 +105,4 @@ After saving in Google Cloud Console:
 3. **Check Vercel environment variables:** Make sure `GMAIL_REDIRECT_URI` isn't set to a mismatched value
 4. **Share the exact redirect URI from logs** if it still doesn't work
 
+

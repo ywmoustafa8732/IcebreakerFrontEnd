@@ -47,3 +47,4 @@ If Vercel deployment fails:
 3. Check that the build command is correct: `npm run build`
 4. Verify that the root directory is set correctly in Vercel project settings
 
+

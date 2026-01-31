@@ -4,7 +4,7 @@ import { ChangeEvent, useCallback, useEffect, useMemo, useState, Suspense } from
 
 import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
-import { Upload, CheckCircle2, MailCheck, MailX, Loader2 } from "lucide-react";
+import { Upload, CheckCircle2, MailCheck, MailX, Loader2, ArrowRight, Sparkles, FileText, Mail, Zap, Shield, Users, ChevronDown } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
@@ -86,18 +86,289 @@ async function extractTextFromPdf(file: File): Promise<string> {
   return fullText.trim();
 }
 
+// ============================================
+// PUBLIC LANDING PAGE COMPONENT
+// ============================================
+function PublicLandingPage() {
+  const router = useRouter();
+
+  const features = [
+    {
+      icon: FileText,
+      title: "Smart Resume Parsing",
+      description: "Upload your CV and our AI extracts your research interests, skills, and academic background automatically.",
+    },
+    {
+      icon: Users,
+      title: "Professor Discovery",
+      description: "We find professors whose research aligns with your interests from universities worldwide.",
+    },
+    {
+      icon: Sparkles,
+      title: "AI-Crafted Emails",
+      description: "Generate personalized outreach emails that reference your specific experience and their research.",
+    },
+    {
+      icon: Mail,
+      title: "Gmail Integration",
+      description: "Send emails directly from your connected Gmail account with one click.",
+    },
+    {
+      icon: Zap,
+      title: "Batch Outreach",
+      description: "Generate and send multiple personalized emails in minutes, not hours.",
+    },
+    {
+      icon: Shield,
+      title: "You Stay in Control",
+      description: "Review and edit every email before sending. Nothing goes out without your approval.",
+    },
+  ];
+
+  const steps = [
+    {
+      number: "01",
+      title: "Upload Your Resume",
+      description: "Upload your CV in PDF format. Our AI reads and understands your academic background, research interests, and experience.",
+    },
+    {
+      number: "02",
+      title: "Connect Gmail",
+      description: "Link your Gmail account securely so emails are sent from your real address, building authentic relationships.",
+    },
+    {
+      number: "03",
+      title: "Discover Professors",
+      description: "We search for professors whose research aligns with your interests and generate a curated list for you.",
+    },
+    {
+      number: "04",
+      title: "Review & Send",
+      description: "Edit the AI-generated emails to your liking, then send them instantly through Gmail.",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Hero Section */}
+      <div className="relative overflow-hidden">
+        {/* Background Elements */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-primary/8 rounded-full blur-[120px] -translate-y-1/2" />
+          <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-secondary/8 rounded-full blur-[100px] translate-y-1/2" />
+          <div className="absolute top-1/2 left-1/2 w-[800px] h-[400px] bg-accent/5 rounded-full blur-[150px] -translate-x-1/2 -translate-y-1/2 rotate-12" />
+        </div>
+
+        {/* Navigation */}
+        <nav className="relative z-10 container mx-auto px-6 py-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+                <span className="text-xl">🧊</span>
+              </div>
+              <span className="text-xl font-semibold tracking-tight">IceBreaker</span>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link href="/privacy" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                Privacy
+              </Link>
+              <Link href="/terms" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                Terms
+              </Link>
+              <Button onClick={() => router.push("/sign-in")} variant="default" size="sm">
+                Get Started
+              </Button>
+            </div>
+          </div>
+        </nav>
+
+        {/* Hero Content */}
+        <div className="relative z-10 container mx-auto px-6 pt-16 pb-24 md:pt-24 md:pb-32">
+          <div className="max-w-4xl mx-auto text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-2 text-sm font-medium text-primary mb-8">
+              <Sparkles className="h-4 w-4" />
+              AI-Powered Academic Outreach
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight mb-6 leading-[1.1]">
+              Land Your Research
+              <br />
+              <span className="text-gradient-blue-purple">Position Faster</span>
+            </h1>
+
+            <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
+              Stop spending hours crafting cold emails. IceBreaker reads your resume, discovers aligned professors, 
+              and generates personalized outreach emails that get responses.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
+              <Button 
+                onClick={() => router.push("/sign-in")} 
+                size="lg" 
+                className="h-14 px-8 text-base font-medium gap-2 glow-blue"
+              >
+                Start Free
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+              <Button 
+                onClick={() => document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" })} 
+                variant="ghost" 
+                size="lg" 
+                className="h-14 px-8 text-base font-medium gap-2"
+              >
+                See How It Works
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+            </div>
+
+            {/* Social Proof */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-6 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-primary" />
+                <span>Free to start</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-primary" />
+                <span>No credit card required</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-primary" />
+                <span>Works with any Gmail</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Decorative Bottom Fade */}
+        <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-background to-transparent" />
+      </div>
+
+      {/* Features Section */}
+      <section className="py-24 bg-muted/30">
+        <div className="container mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
+              Everything You Need for Successful Outreach
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              From resume parsing to email delivery, we handle the tedious parts so you can focus on what matters.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+            {features.map((feature, index) => (
+              <Card key={index} className="border border-border/50 bg-card/50 backdrop-blur-sm hover:border-primary/30 transition-all duration-300 group">
+                <CardHeader>
+                  <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary/20 transition-colors">
+                    <feature.icon className="h-6 w-6 text-primary" />
+                  </div>
+                  <CardTitle className="text-lg">{feature.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-muted-foreground leading-relaxed">{feature.description}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works Section */}
+      <section id="how-it-works" className="py-24">
+        <div className="container mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
+              How IceBreaker Works
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              Four simple steps to transform your academic outreach from hours to minutes.
+            </p>
+          </div>
+
+          <div className="max-w-4xl mx-auto">
+            <div className="grid gap-8">
+              {steps.map((step, index) => (
+                <div key={index} className="flex gap-6 items-start group">
+                  <div className="flex-shrink-0 w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-300">
+                    <span className="text-xl font-bold text-primary group-hover:text-primary-foreground">{step.number}</span>
+                  </div>
+                  <div className="pt-2">
+                    <h3 className="text-xl font-semibold mb-2">{step.title}</h3>
+                    <p className="text-muted-foreground leading-relaxed">{step.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-24 bg-gradient-to-b from-muted/30 to-background">
+        <div className="container mx-auto px-6">
+          <div className="max-w-3xl mx-auto text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-2 text-sm font-medium text-primary mb-6">
+              <Mail className="h-4 w-4" />
+              Ready to Start?
+            </div>
+
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-6">
+              Your Next Research Opportunity
+              <br />
+              is One Email Away
+            </h2>
+
+            <p className="text-lg text-muted-foreground mb-10 max-w-xl mx-auto">
+              Join students and researchers who are landing positions faster with AI-powered outreach.
+            </p>
+
+            <Button 
+              onClick={() => router.push("/sign-in")} 
+              size="lg" 
+              className="h-14 px-10 text-base font-medium gap-2 glow-blue"
+            >
+              Get Started Free
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-border py-8">
+        <div className="container mx-auto px-6">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <span className="text-sm">🧊</span>
+              </div>
+              <span className="text-sm text-muted-foreground">
+                &copy; {new Date().getFullYear()} IceBreaker. Built for academic outreach.
+              </span>
+            </div>
+            <div className="flex items-center gap-6">
+              <Link href="/privacy" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                Terms of Service
+              </Link>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+// ============================================
+// AUTHENTICATED DASHBOARD COMPONENT
+// ============================================
 function LandingFlowContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const { user, loading: userLoading } = useFirebaseUser();
-
-  // Redirect to sign-in/waitlist page if not authenticated
-  useEffect(() => {
-    if (!userLoading && !user) {
-      router.replace("/sign-in");
-    }
-  }, [user, userLoading, router]);
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
@@ -156,7 +427,7 @@ function LandingFlowContent() {
         setResumeText("");
         toast({
           title: "Failed to read resume",
-          description: "We couldn’t read that file. Make sure it’s a standard PDF and try again.",
+          description: "We couldn't read that file. Make sure it's a standard PDF and try again.",
           variant: "destructive"
         });
       } finally {
@@ -435,7 +706,7 @@ function LandingFlowContent() {
       const usageResponse = await fetch(`/api/email/usage?userId=${user.uid}`);
       if (usageResponse.ok) {
         const usageData = await usageResponse.json();
-        const { used, limit, remaining, plan } = usageData;
+        const { limit, remaining, plan } = usageData;
         
         // Check if user has reached their limit
         if (limit !== -1 && remaining <= 0) {
@@ -711,7 +982,7 @@ function LandingFlowContent() {
     } finally {
       setGeneratingEmails(false);
     }
-  }, [user, resumeText, resumeUrl, resumeSummary, generatingEmails, toast]);
+  }, [user, resumeText, resumeUrl, generatingEmails, toast]);
 
   const handleDeclineProfessor = useCallback((prof: Professor) => {
     setProfessors((prev) => prev.filter((p) => p.name !== prof.name));
@@ -853,6 +1124,20 @@ function LandingFlowContent() {
     [user, toast]
   );
 
+  // Fetch email usage
+  const fetchEmailUsage = useCallback(async () => {
+    if (!user) return;
+    try {
+      const response = await fetch(`/api/email/usage?userId=${user.uid}`);
+      if (response.ok) {
+        const data = await response.json();
+        setEmailUsage(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch email usage:", error);
+    }
+  }, [user]);
+
   const handleGenerateEmailForProfessor = useCallback(
     async (prof: Professor) => {
       if (!user || !resumeText) return;
@@ -862,7 +1147,7 @@ function LandingFlowContent() {
         const usageResponse = await fetch(`/api/email/usage?userId=${user.uid}`);
         if (usageResponse.ok) {
           const usageData = await usageResponse.json();
-          const { used, limit, remaining, plan } = usageData;
+          const { limit, remaining, plan } = usageData;
           
           // Check if user has reached their limit
           if (limit !== -1 && remaining <= 0) {
@@ -985,7 +1270,7 @@ function LandingFlowContent() {
         });
       }
     },
-    [user, resumeText, resumeSummary, resumeUrl, toast]
+    [user, resumeText, resumeSummary, resumeUrl, toast, router, fetchEmailUsage]
   );
 
   const handleUpdateEmailDraft = useCallback(
@@ -1010,14 +1295,14 @@ function LandingFlowContent() {
       handleUpdateEmailDraft(email.templateId, { status: "declined", declining: false });
       toast({
         title: "Draft removed",
-        description: "We’ll skip this professor."
+        description: "We'll skip this professor."
       });
     } catch (error) {
       console.error("Failed to decline draft", error);
       handleUpdateEmailDraft(email.templateId, { declining: false });
       toast({
         title: "Unable to decline",
-        description: "We couldn’t remove this draft. Try again.",
+        description: "We couldn't remove this draft. Try again.",
         variant: "destructive"
       });
     }
@@ -1168,20 +1453,6 @@ function LandingFlowContent() {
     refreshGmailStatus();
   }, [user, resumeText, refreshGmailStatus]);
 
-  // Fetch email usage
-  const fetchEmailUsage = useCallback(async () => {
-    if (!user) return;
-    try {
-      const response = await fetch(`/api/email/usage?userId=${user.uid}`);
-      if (response.ok) {
-        const data = await response.json();
-        setEmailUsage(data);
-      }
-    } catch (error) {
-      console.error("Failed to fetch email usage:", error);
-    }
-  }, [user]);
-
   useEffect(() => {
     if (user) {
       fetchEmailUsage();
@@ -1216,13 +1487,18 @@ function LandingFlowContent() {
   const authStepComplete = useMemo(() => Boolean(user), [user]);
   const gmailStepComplete = useMemo(() => gmailConnected, [gmailConnected]);
 
-  // Show nothing while checking auth or redirecting
-  if (userLoading || !user) {
+  // Show loading briefly while checking auth state
+  if (userLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <p className="text-muted-foreground">Loading...</p>
       </div>
     );
+  }
+
+  // Show public landing page if not authenticated
+  if (!user) {
+    return <PublicLandingPage />;
   }
 
   return (
@@ -1466,7 +1742,7 @@ function LandingFlowContent() {
                 Review, edit, and send
               </CardTitle>
               <CardDescription>
-                We generate outreach drafts to professors aligned with your background. Edit and send each one—or decline if it’s not relevant.
+                We generate outreach drafts to professors aligned with your background. Edit and send each one—or decline if it's not relevant.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">

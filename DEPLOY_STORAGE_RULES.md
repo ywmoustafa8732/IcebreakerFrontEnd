@@ -52,3 +52,4 @@ The `storage.rules` file allows:
 
 After deploying, check the Firebase Console → Storage → Rules tab. You should see the rules from `storage.rules` file there.
 
+

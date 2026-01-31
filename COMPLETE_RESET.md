@@ -66,3 +66,4 @@ npm run dev
 3. Check Firebase project settings in Firebase Console
 4. Ensure Google Sign-In is enabled in Firebase Authentication
 
+

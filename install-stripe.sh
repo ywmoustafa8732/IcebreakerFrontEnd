@@ -15,3 +15,4 @@ echo "   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_..."
 echo "   STRIPE_SECRET_KEY=sk_test_..."
 echo "2. Restart the dev server"
 
+

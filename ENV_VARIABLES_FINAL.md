@@ -80,3 +80,4 @@ This means:
 3. **Environment variables are optional** - The code will work without them (using dynamic origin), but setting them is recommended for clarity
 4. **Both www and non-www must be in Google Cloud Console** - Even if your domain redirects one to the other, Google OAuth needs both
 
+

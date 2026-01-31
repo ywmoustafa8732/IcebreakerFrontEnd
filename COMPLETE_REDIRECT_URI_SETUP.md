@@ -64,3 +64,4 @@ If your domain can be accessed via both:
 
 Then Google OAuth needs both redirect URIs configured, because the redirect URI must match the exact domain the user is accessing from.
 
+

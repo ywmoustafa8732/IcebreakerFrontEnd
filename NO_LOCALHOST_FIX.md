@@ -71,3 +71,4 @@ To verify the redirect URI being used:
 
 3. **Verify in Google Cloud Console** - The URI from logs/debug must match exactly what's in "Authorized redirect URIs"
 
+

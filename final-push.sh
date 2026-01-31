@@ -31,3 +31,4 @@ echo "🔄 Vercel should now deploy without errors"
 echo ""
 echo "If it still fails, check the Vercel build logs and share the specific error message."
 
+

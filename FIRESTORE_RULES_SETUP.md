@@ -141,3 +141,4 @@ After deploying the rules:
 - Make sure you're using the correct database name ("icebreaker")
 - Verify your user is authenticated before making Firestore calls
 
+

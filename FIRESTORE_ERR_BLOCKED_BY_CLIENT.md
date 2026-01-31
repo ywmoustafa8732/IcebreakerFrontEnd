@@ -42,3 +42,4 @@ The **real issue** is the `redirect_uri_mismatch` error preventing Gmail connect
 
 The code is already set up correctly - we just need to fix the redirect URI mismatch!
 
+

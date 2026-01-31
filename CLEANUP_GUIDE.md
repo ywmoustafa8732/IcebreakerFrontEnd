@@ -69,3 +69,4 @@ This should fix Vercel deployment issues caused by:
 - Confusing directory structure
 - Unnecessary files in the build
 
+

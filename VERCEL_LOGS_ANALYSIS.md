@@ -82,3 +82,4 @@ Once the new code with enhanced logging is deployed, you'll see in Vercel logs:
 
 This will help you verify the exact redirect URI being sent matches what's in Google Cloud Console.
 
+
