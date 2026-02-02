@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -131,14 +133,26 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-background via-background to-primary/5 px-6 relative overflow-hidden">
-      {/* Background decoration */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/10 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
-      </div>
+    <div className="min-h-screen bg-gradient-to-b from-background via-background to-primary/5 px-6 relative overflow-hidden">
+      {/* Navigation */}
+      <nav className="container mx-auto py-6">
+        <Link 
+          href="/" 
+          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Home
+        </Link>
+      </nav>
 
-      <div className="mx-auto w-full max-w-md space-y-8 relative z-10">
+      <div className="flex flex-col items-center justify-center min-h-[calc(100vh-100px)]">
+        {/* Background decoration */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/10 rounded-full blur-3xl" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-primary/5 rounded-full blur-3xl" />
+        </div>
+
+        <div className="mx-auto w-full max-w-md space-y-8 relative z-10">
         {/* Logo / Brand */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 mb-4">
@@ -225,6 +239,7 @@ export default function SignInPage() {
         <p className="text-center text-xs text-muted-foreground">
           &copy; {new Date().getFullYear()} IceBreaker. All rights reserved.
         </p>
+        </div>
       </div>
     </div>
   );

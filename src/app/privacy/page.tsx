@@ -1,11 +1,24 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function PrivacyPolicyPage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/40">
-      <div className="mx-auto w-full max-w-4xl px-6 py-16">
+      {/* Navigation */}
+      <nav className="container mx-auto px-6 py-6">
+        <Link 
+          href="/" 
+          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Home
+        </Link>
+      </nav>
+      
+      <div className="mx-auto w-full max-w-4xl px-6 pb-16">
         <header className="mb-12 text-center">
           <h1 className="text-4xl font-bold tracking-tight mb-4">Privacy Policy</h1>
           <p className="text-muted-foreground">Last updated: {new Date().toLocaleDateString()}</p>
@@ -186,8 +199,13 @@ export default function PrivacyPolicyPage() {
           </Card>
         </div>
 
-        <footer className="mt-16 border-t border-border pt-6 text-center text-sm text-muted-foreground">
+        <footer className="mt-16 border-t border-border pt-6 text-center text-sm text-muted-foreground space-y-2">
           <p>&copy; {new Date().getFullYear()} IceBreaker. All rights reserved.</p>
+          <p>
+            <Link href="/" className="hover:text-foreground">Home</Link>
+            {" · "}
+            <Link href="/terms" className="hover:text-foreground">Terms of Service</Link>
+          </p>
         </footer>
       </div>
     </div>
