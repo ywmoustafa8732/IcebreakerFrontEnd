@@ -1853,16 +1853,19 @@ function LandingFlowContent() {
                               <Button 
                                 variant="outline" 
                                 onClick={() => handleDeclineProfessor(p)}
-                                disabled={p.generating}
+                                disabled={p.generating || generatingEmails}
                               >
                                 Decline
                               </Button>
                               <Button 
                                 onClick={() => handleGenerateEmailForProfessor(p)}
-                                disabled={p.generating}
+                                disabled={p.generating || generatingEmails || professors.length < BATCH_SIZE}
+                                title={generatingEmails || professors.length < BATCH_SIZE ? "Wait for all professors to be generated" : ""}
                               >
                                 {p.generating ? (
                                   <><Loader2 className="h-4 w-4 animate-spin mr-2" />Generating...</>
+                                ) : generatingEmails || professors.length < BATCH_SIZE ? (
+                                  "Waiting for professors..."
                                 ) : "Generate email"}
                               </Button>
                             </>
