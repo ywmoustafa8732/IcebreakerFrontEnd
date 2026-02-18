@@ -42,9 +42,9 @@ export async function POST(request: Request) {
       customerId = customer.id;
 
       // Save customer ID to Firestore
-      await adminDb.collection("users").doc(userId).update({
+      await adminDb.collection("users").doc(userId).set({
         stripeCustomerId: customerId,
-      });
+      }, { merge: true });
     }
 
     // Handle free plan differently (no checkout needed)
