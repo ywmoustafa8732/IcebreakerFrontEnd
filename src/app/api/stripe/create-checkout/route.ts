@@ -30,7 +30,30 @@ export async function POST(request: Request) {
     let customerId: string;
     
     if (userData?.stripeCustomerId) {
-      customerId = userData.stripeCustomerId;
+      // Verify the customer still exists in Stripe
+      try {
+        await stripe.customers.retrieve(userData.stripeCustomerId);
+        customerId = userData.stripeCustomerId;
+      } catch (customerError: any) {
+        // Customer doesn't exist in Stripe, create a new one
+        if (customerError.code === 'resource_missing') {
+          console.log(`Customer ${userData.stripeCustomerId} not found in Stripe, creating new customer`);
+          const customer = await stripe.customers.create({
+            email: userEmail || undefined,
+            metadata: {
+              userId,
+            },
+          });
+          customerId = customer.id;
+
+          // Update Firestore with new customer ID
+          await adminDb.collection("users").doc(userId).set({
+            stripeCustomerId: customerId,
+          }, { merge: true });
+        } else {
+          throw customerError;
+        }
+      }
     } else {
       // Create new Stripe customer
       const customer = await stripe.customers.create({
