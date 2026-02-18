@@ -807,7 +807,7 @@ function LandingFlowContent() {
           // Exclude both exact names and normalized names to prevent duplicates
           const excludeNames = current.map((p) => p.name);
           const excludeNormalizedNames = current.map((p) => normalizeName(p.name));
-          // Use custom target filter if provided, otherwise default to resume-aligned
+         // Use custom target filter if provided, otherwise default to resume-aligned
           const searchTopic = targetFilter.trim() 
             ? targetFilter.trim()
             : "professors aligned with this resume";
@@ -1763,13 +1763,13 @@ function LandingFlowContent() {
                       Target Search (Optional)
                     </label>
                     <Input
-                      placeholder="e.g., UMD professors, investment banking, Larry Herman from UMD..."
+                      placeholder="e.g., MIT professors, Stanford AI researchers, Dr. Smith from Harvard..."
                       value={targetFilter}
                       onChange={(e) => setTargetFilter(e.target.value)}
                       className="w-full"
                     />
                     <p className="text-xs text-muted-foreground">
-                      Leave blank to find professors aligned with your resume, or specify a university, industry, or even a specific professor name.
+                      Leave blank to find professors aligned with your resume, or specify a university, field, or specific professor.
                     </p>
                   </div>
                   
