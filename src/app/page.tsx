@@ -389,6 +389,7 @@ function LandingFlowContent() {
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [emailUsage, setEmailUsage] = useState<{ used: number; limit: number; remaining: number; plan: string } | null>(null);
+  const [targetFilter, setTargetFilter] = useState<string>("");
 
   const handleResumeUpload = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -806,6 +807,11 @@ function LandingFlowContent() {
           // Exclude both exact names and normalized names to prevent duplicates
           const excludeNames = current.map((p) => p.name);
           const excludeNormalizedNames = current.map((p) => normalizeName(p.name));
+          // Use custom target filter if provided, otherwise default to resume-aligned
+          const searchTopic = targetFilter.trim() 
+            ? targetFilter.trim()
+            : "professors aligned with this resume";
+          
           const resp = await fetch("/api/analyze-resume", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -813,7 +819,7 @@ function LandingFlowContent() {
               mode: "single",
               resumeText,
               userId: user.uid,
-              topic: "professors aligned with this resume",
+              topic: searchTopic,
               excludeNames: [...excludeNames, ...excludeNormalizedNames]
             })
           });
@@ -859,16 +865,19 @@ function LandingFlowContent() {
           // Exclude both exact names and normalized names to prevent duplicates
           const excludeNames = current.map((p) => p.name);
           const excludeNormalizedNames = current.map((p) => normalizeName(p.name));
-          // Extract broad field from resume (e.g., "computer science", "machine learning", "AI")
-          const broadTopic = resumeText.toLowerCase().includes("computer") || resumeText.toLowerCase().includes("cs") 
-            ? "computer science professors"
-            : resumeText.toLowerCase().includes("machine learning") || resumeText.toLowerCase().includes("ml")
-            ? "machine learning and AI professors"
-            : resumeText.toLowerCase().includes("data") || resumeText.toLowerCase().includes("analytics")
-            ? "data science professors"
-            : resumeText.toLowerCase().includes("engineering")
-            ? "engineering professors"
-            : "academic professors in similar research areas";
+          
+          // If user provided a target filter, keep using it; otherwise extract broad field from resume
+          const broadTopic = targetFilter.trim() 
+            ? targetFilter.trim()
+            : resumeText.toLowerCase().includes("computer") || resumeText.toLowerCase().includes("cs") 
+              ? "computer science professors"
+              : resumeText.toLowerCase().includes("machine learning") || resumeText.toLowerCase().includes("ml")
+              ? "machine learning and AI professors"
+              : resumeText.toLowerCase().includes("data") || resumeText.toLowerCase().includes("analytics")
+              ? "data science professors"
+              : resumeText.toLowerCase().includes("engineering")
+              ? "engineering professors"
+              : "academic professors in similar research areas";
           
           const resp = await fetch("/api/analyze-resume", {
             method: "POST",
@@ -982,7 +991,7 @@ function LandingFlowContent() {
     } finally {
       setGeneratingEmails(false);
     }
-  }, [user, resumeText, resumeUrl, generatingEmails, toast]);
+  }, [user, resumeText, resumeUrl, generatingEmails, toast, targetFilter]);
 
   const handleDeclineProfessor = useCallback((prof: Professor) => {
     setProfessors((prev) => prev.filter((p) => p.name !== prof.name));
@@ -1748,6 +1757,22 @@ function LandingFlowContent() {
             <CardContent className="space-y-6">
               {!professors.length && !generatingEmails && !generationError && (
                 <div className="rounded-lg border border-primary/20 bg-primary/5 p-6 space-y-4">
+                  {/* Optional Target Filter */}
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground">
+                      Target Search (Optional)
+                    </label>
+                    <Input
+                      placeholder="e.g., UMD professors, investment banking, Larry Herman from UMD..."
+                      value={targetFilter}
+                      onChange={(e) => setTargetFilter(e.target.value)}
+                      className="w-full"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Leave blank to find professors aligned with your resume, or specify a university, industry, or even a specific professor name.
+                    </p>
+                  </div>
+                  
                   <div className="text-center">
                     <Button
                       onClick={() => generateBatchEmails()}
